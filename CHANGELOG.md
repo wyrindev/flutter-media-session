@@ -1,7 +1,8 @@
-## Unreleased
+## 3.3.1
 
 ### Bug Fixes
 
+  * **Android**: Fixed Bluetooth media button routing on Android 12+ and One UI devices where hardware play/pause events could be misrouted to another app or ignored while the service was running.
   * **Android**: A session that ends no longer leaves a "resume" card in the notification shade when the app has no resumption item saved. Media3 offers System UI playback resumption whenever a `MediaButtonReceiver` is declared, so the plugin now keeps its receiver disabled until `setResumptionItem` saves an item.
 
 ---
