@@ -1,3 +1,11 @@
+## Unreleased
+
+### Bug Fixes
+
+  * **Android**: A session that ends no longer leaves a "resume" card in the notification shade when the app has no resumption item saved. Media3 offers System UI playback resumption whenever a `MediaButtonReceiver` is declared, so the plugin now keeps its receiver disabled until `setResumptionItem` saves an item.
+
+---
+
 ## 3.3.0
 
 ### Features

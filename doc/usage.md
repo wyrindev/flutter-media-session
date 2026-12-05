@@ -524,6 +524,11 @@ await session.setResumptionItem(
 
 Save it when the item changes and when playback pauses or stops. The resume arrives as `playFromMediaId`: in `setActionHandler`, `onPlayFromMediaId` gets the saved position as `resumeFrom` (null for a pick); on the `MediaAction`, `isResumption` and `startPosition`. With nothing saved, or after `setResumptionItem(null)`, the request is declined and nothing starts.
 
+The system's resume card follows the same rule. While no item is saved, the plugin keeps its media button receiver disabled, so Media3 does not offer resumption to System UI, and a session that ends leaves no card behind. Media3 looks for the receiver only when the session is built, and System UI asks whether the app can resume only when its media notification first appears, so the card follows the item saved when the session starts:
+
+- An app that saves its first item during a session (on pause or stop) gets the card from the next session on. The saved item survives the app being closed, so this only affects the first session after install, or after the item was cleared. To get a card after the very first session too, save an item before `activate()`.
+- Clearing the item during a session does not take back that session's card. Tapping it starts nothing (the request is declined), swiping it away removes it, and it does not come back after a reboot.
+
 Read the current position from your player when saving a resume point. Position updates driven by UI frames can stall when the app is in the background or starts without a screen. For `audioplayers`, the example uses `TimerPositionUpdater` for position events and `getCurrentPosition()` to sample the player directly.
 
 ```dart

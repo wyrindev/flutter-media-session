@@ -202,6 +202,7 @@ class FlutterMediaSessionPlugin: FlutterPlugin, MethodCallHandler, ActivityAware
                     args?.get("item") as? Map<*, *>,
                     (args?.get("positionMs") as? Number)?.toLong() ?: 0L,
                 )
+                ResumptionReceiver.sync(context)
                 FlutterMediaSessionService.instance?.onResumptionItemChanged()
                 result.success(null)
             }

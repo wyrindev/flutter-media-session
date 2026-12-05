@@ -27,7 +27,11 @@
             </intent-filter>
         </service>
 
+        <!-- Disabled until the app saves a resumption item (see ResumptionReceiver):
+             Media3 takes a declared MediaButtonReceiver as support for System UI's
+             resume card. -->
         <receiver android:name=".MediaButtonReceiver"
+            android:enabled="false"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />

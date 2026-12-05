@@ -427,6 +427,9 @@ class FlutterMediaSessionService : MediaLibraryService() {
             player.updateAvailableActions(combinedInitialActions.toList())
         }
 
+        // Media3 decides at build time whether to offer System UI playback resumption.
+        ResumptionReceiver.sync(this)
+
         // Build the session
         mediaSession = MediaLibrarySession.Builder(this, player, CustomMediaSessionCallback())
             .setSessionActivity(pendingIntent)
