@@ -5,8 +5,6 @@
   * **Android**: Fixed Bluetooth media button routing on Android 12+ and One UI devices where hardware play/pause events could be misrouted to another app or ignored while the service was running.
   * **Android**: A session that ends no longer leaves a "resume" card in the notification shade when the app has no resumption item saved. Media3 offers System UI playback resumption whenever a `MediaButtonReceiver` is declared, so the plugin now keeps its receiver disabled until `setResumptionItem` saves an item.
 
----
-
 ## 3.3.0
 
 ### Features
@@ -27,16 +25,12 @@
 
   * **Android**: Restored the paused initial session state for apps without a media library or a saved resumption item. Calling `activate()` still exposes a paused session and a placeholder item before the first metadata or playback state update. Existing apps can keep their current activation flow.
 
----
-
 ## 3.2.1
 
 ### Bug Fixes
 
   * **Linux**: Fixed MPRIS `Seek` and `SetPosition` commands delivering a `seekTo` action with a null `seekPosition` on the Dart side. The plugin now emits the seek target under the `args` key, matching the channel contract used by all other platforms.
   * **Core**: `onMediaAction` now reads `positionMs` as a fallback when `args` is absent in a `seekTo` event, ensuring forward compatibility with any plugin that emits the legacy key.
-
----
 
 ## 3.2.0
 
@@ -48,8 +42,6 @@
 ### Deprecations
 
 * **Core**: `setWindowsAppUserModelId` is deprecated in favour of `setAppId`. It will be removed in `v4.0.0`. Migrate by renaming the call and removing the `Platform.isWindows` guard where appropriate.
-
----
 
 ## 3.1.0
 
@@ -71,15 +63,11 @@
 * **Core**: Made `setActionLayout` a safe no-op on non-Android platforms, preventing slot layouts from overwriting previously configured available actions.
 * **Darwin**: Ensured both play and pause commands are enabled in `MPRemoteCommandCenter` when either action is available.
 
----
-
 ## 3.0.9
 
 ### Bug Fixes
 
 * **Android**: Removed redundant `onStartCommand` media button handling in `FlutterMediaSessionService` to eliminate duplicate event dispatch and prevent state desynchronization between the service notification and player callback.
-
----
 
 ## 3.0.8
 
@@ -88,15 +76,11 @@
 * Added library documentation comments and explicit constructor documentation across public API elements.
 * Fixed unresolved doc references and refined comment formatting for pub.dev analysis.
 
----
-
 ## 3.0.7
 
 ### Bug Fixes
 
 * **Android**: Cleaned up legacy media button routing and explicitly canceled notifications on deactivation to ensure complete dismissal.
-
----
 
 ## 3.0.6
 
@@ -106,8 +90,6 @@
   * Added `MediaButtonRoutingCompat` audio track hook to ensure OS hardware media button dispatch routes to the active session UID.
   * Enhanced `MediaButtonReceiver` and `FlutterMediaSessionService` foreground lifecycle and media button event routing.
   * Added consumer ProGuard rules (`consumer-rules.pro`) for Android media button compatibility classes.
-
----
 
 ## 3.0.5
 
@@ -126,8 +108,6 @@
   * Displayed application version in the AppBar using `package_info_plus`.
   * Added `stop` action handling and simplified platform-specific settings.
 
----
-
 ## 3.0.4
 
 ### Bug Fixes
@@ -137,8 +117,6 @@
   * Directly intercepted and dispatched `ACTION_DOWN` media button events (play, pause, next, previous, stop) to Flutter in `onMediaButtonEvent`.
   * Automatically deactivated and released media session resources when the Flutter engine detaches.
 * **Example**: Re-bound adapter on activation and auto-resumed playback after `seekTo`.
-
----
 
 ## 3.0.3
 
@@ -151,8 +129,6 @@
 * Re-exported `flutter_media_session_platform_interface.dart` directly from `flutter_media_session.dart`, allowing custom `MediaSessionAdapter` implementations with a single import.
 * Updated `example/README.md` and `doc/usage.md` snippets to align with 3.x adapter patterns and removed deprecated 2.x API references.
 
----
-
 ## 3.0.2
 
 ### Bug Fixes
@@ -163,8 +139,6 @@
   * Ignored system seek gestures in `handleSeek` when `MediaAction.seekTo` is disabled.
   * Fixed an issue where background keep-alive (`setBackgroundKeepAlive`) could disconnect when playback was paused on Android 12+ (e.g., while casting to a TV).
 
----
-
 ## 3.0.1
 
 ### Bug Fixes
@@ -172,8 +146,6 @@
 * **Example**:
   * Added `<uses-permission android:name="android.permission.INTERNET" />` and `android:usesCleartextTraffic="true"` to `example/android/app/src/main/AndroidManifest.xml`.
   * Restored reliable public sample audio URLs (`soundhelix.com`) and cover images in `example/lib/main.dart`.
-
----
 
 ## 3.0.0
 
@@ -201,8 +173,6 @@
 
 * **Example**: Fixed a reload bug by resetting the loaded URL when deactivating the media session.
 
----
-
 ## 2.3.0
 
 ### Features
@@ -214,8 +184,6 @@
 ### Bug Fixes
 
 * **Example**: Fixed a reload bug by resetting the loaded URL when deactivating the media session.
-
----
 
 ## 2.2.0
 
@@ -237,8 +205,6 @@
 
 * Marked legacy manual sync APIs as deprecated (`updateMetadata`, `updatePlaybackState`, `updateAvailableActions`, `onMediaAction`). Scheduled for removal in `3.0.0`.
 
----
-
 ## 2.1.3
 
 ### Features
@@ -255,23 +221,17 @@
 * **Android**: Refined custom action rendering and fixed potential slider rendering issues.
 * **Example**: Modularized UI components and implemented a "ping-pong" player strategy for smoother track transitions on Windows.
 
----
-
 ## 2.1.2
 
 ### Bug Fixes
 
 * Fixed version number in README.
 
----
-
 ## 2.1.1
 
 ### Bug Fixes
 
 * Fixed version number in README.
-
----
 
 ## 2.1.0
 
@@ -296,8 +256,6 @@
 
 * Updated documentation and example app to demonstrate new platform features.
 
----
-
 ## 2.0.0
 
 ### Features
@@ -313,8 +271,6 @@
 ### Bug Fixes
 
 * Fixed Android and Windows media progress bar synchronization with advanced position extrapolation.
-
----
 
 ## 1.0.0
 
