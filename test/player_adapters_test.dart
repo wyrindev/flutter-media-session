@@ -19,6 +19,20 @@ class FakePlatform
       StreamController<MediaAction>.broadcast();
 
   @override
+  Future<void> setResumptionItem(MediaLibraryItem? item, Duration position) =>
+      Future.value();
+
+  @override
+  Future<bool> wasStartedInBackground() => Future.value(false);
+
+  @override
+  Future<void> setPauseWhenDucked(bool enabled) => Future.value();
+
+  @override
+  Future<void> setMediaLibrary(MediaLibraryChildrenProvider? getChildren) =>
+      Future.value();
+
+  @override
   Future<void> activate() => Future.value();
 
   @override
@@ -50,6 +64,10 @@ class FakePlatform
 
   @override
   Future<void> setBackgroundKeepAlive(bool enabled) => Future.value();
+
+  @override
+  Future<void> setHandlesInterruptions(bool enabled) =>
+      setAutoHandleInterruptions(enabled);
 
   @override
   Future<void> setAutoHandleInterruptions(bool enabled) => Future.value();

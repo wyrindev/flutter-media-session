@@ -79,7 +79,7 @@ internal object MediaButtonRoutingCompat {
         } catch (_: Exception) {}
     }
 
-    private fun ensureAudioPlaybackRegistration() {
+    internal fun ensureAudioPlaybackRegistration() {
         if (persistentSilentTrack != null) return
         try {
             val sampleRate = 8000

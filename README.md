@@ -21,6 +21,7 @@ Handle lock screen controls, headset/keyboard media buttons (play, pause, next, 
 - **Configurable action slots** — control which transport buttons appear in Android notifications via `ActionSlotLayout`, including custom actions with your own icons.
 - **Remote command routing** — receive play, pause, seek, skip, shuffle, and repeat commands from lock screens, headsets, and system media hubs through a unified callback interface.
 - **Background keep-alive** — optionally acquire a wake lock to sustain playback while the app is backgrounded.
+- **Android Auto** — opt into a browsable media library and voice requests ("play X on My App"), and pause spoken content during navigation prompts instead of ducking it.
 
 <div align="center">
   <table>
@@ -55,17 +56,15 @@ Handle lock screen controls, headset/keyboard media buttons (play, pause, next, 
 Run this command:
 
 ```bash
-flutter pub add flutter_media_session
+flutter pub add 'flutter_media_session:^2.7.0'
 ```
 
 Or add `flutter_media_session` manually to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_media_session: ^2.6.0
+  flutter_media_session: ^2.7.0
 ```
-
-> **Note**: This branch maintains the **v2 legacy release line**. For the latest 3.x features and documentation, visit the [main branch](https://github.com/wyrindev/flutter-media-session/tree/main).
 
 ## Platform Prerequisites
 
@@ -106,7 +105,7 @@ No configuration required.
 
 ### Approach A: Using a Player Adapter (Recommended)
 
-Adapters handle the stream subscriptions and state mapping between your player and the media session. Ready-to-use adapter guides are available in `doc/adapters/`:
+Adapters handle the stream subscriptions and state mapping between your player and the media session. Ready-to-use adapter guides are listed in the [Documentation](#documentation) section.
 
 ```dart
 import 'package:flutter_media_session/flutter_media_session.dart';
@@ -168,11 +167,8 @@ session.setActionHandler(
 
 ## Documentation
 
-For full documentation, guides, and tutorials, visit:
-
-For offline reference, local documentation is also included in the repository:
 - **[Usage Guide](doc/usage.md)**: API reference, writing custom adapters, Android notification layouts (`ActionSlotLayout`), audio interruption handling, and background keep-alive.
-- **[Player Adapter Guides](doc/adapters/just_audio.md)**:
+- **Player Adapter Guides**
   - **[`just_audio` Adapter](doc/adapters/just_audio.md)**
   - **[`media_kit` Adapter](doc/adapters/media_kit.md)**
 - **[Windows Setup Guide](doc/windows_setup.md)**: Resolving the "Unknown Application" display name issue via MSIX or shortcut registration.

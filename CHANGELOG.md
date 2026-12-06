@@ -1,3 +1,34 @@
+## 2.7.0
+
+### Features
+
+  * **Android**: Added Android Auto support via `setMediaLibrary(getChildren: ...)`, which exposes a browsable library of `MediaLibraryItem`s. Call `setMediaLibrary()` without arguments to disable it. See the usage guide for the manifest declaration and cold start.
+  * **Android**: Added `MediaAction.playFromMediaId` and `MediaAction.playFromSearch`, handled with `onPlayFromMediaId` and `onPlayFromSearch` in `setActionHandler`.
+  * **Android**: Added `pauseWhenDucked` to `setAutoHandleInterruptions` to pause instead of duck during navigation prompts. Interruption-triggered pauses and resumes carry `MediaAction.isInterruption`.
+  * **Android**: Added background start for apps using a shared Flutter engine (`FlutterMediaSessionActivity` or `FlutterMediaSessionFragmentActivity`) when Android Auto requests the library while the app is closed. Use `wasStartedInBackground()` to defer activation until playback is requested.
+  * **Android**: Added `setResumptionItem` for playback resumption from Android Auto, Bluetooth, or the system resume card. The request arrives as `playFromMediaId` with `MediaAction.isResumption` and `MediaAction.startPosition`; it is declined when no item is saved.
+  * **Android**: Added `FlutterMediaSessionService.EXTRA_OPENED_FROM_SESSION` to the intent that opens the app from the media notification.
+
+### Improvements
+
+  * **Android**: `FlutterMediaSessionService` is now a `MediaLibraryService`. Browsing requires an enabled media library.
+  * **Android**: With the media library enabled or a resumption item saved, the session starts with an empty playlist. Until the app sends metadata or playback state, system controllers can request playback resumption.
+
+### Bug Fixes
+
+  * **Android**: Fixed Bluetooth media button routing on Android 12+ and One UI devices where hardware play/pause events could be misrouted to another app or ignored while the service was running.
+  * **Android**: A session that ends no longer leaves a "resume" card in the notification shade when the app has no resumption item saved. Media3 offers System UI playback resumption whenever a `MediaButtonReceiver` is declared, so the plugin now keeps its receiver disabled until `setResumptionItem` saves an item.
+  * **Android**: Restored the paused initial session state for apps without a media library or a saved resumption item. Calling `activate()` still exposes a paused session and a placeholder item before the first metadata or playback state update. Existing apps can keep their current activation flow.
+  * **Linux**: Fixed MPRIS `Seek` and `SetPosition` commands delivering a `seekTo` action with a null `seekPosition` on the Dart side. The plugin now emits the seek target under the `args` key, matching the channel contract used by all other platforms.
+  * **Core**: `onMediaAction` now reads `positionMs` as a fallback when `args` is absent in a `seekTo` event, ensuring forward compatibility with any plugin that emits the legacy key.
+
+### Deprecations
+
+  * **Core**: Legacy v2 methods provide analyzer migration hints. Use `bind` or `setActionHandler` for player integration, or `FlutterMediaSessionPlatform.instance` for direct updates and action streams.
+  * **Core**: Use `activate()` for notification permission and `setAutoHandleInterruptions()` for interruption handling.
+
+---
+
 ## 2.6.0
 
 ### Features

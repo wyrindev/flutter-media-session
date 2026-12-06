@@ -6,12 +6,17 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import android.view.KeyEvent
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 
 /**
  * Custom BroadcastReceiver for handling MEDIA_BUTTON actions.
  * Avoids background ForegroundServiceStartNotAllowedException on Android 12+ (API 31+)
- * by dispatching directly to the active FlutterMediaSessionService in memory.
+ * by dispatching directly to the active FlutterMediaSessionService in memory, and falls
+ * back to Media3's MediaButtonReceiver when the service is not running (e.g. cold-start
+ * playback resumption).
  */
+@OptIn(UnstableApi::class)
 class MediaButtonReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent == null || Intent.ACTION_MEDIA_BUTTON != intent.action) {
@@ -45,7 +50,8 @@ class MediaButtonReceiver : BroadcastReceiver() {
                     return
                 }
             } else {
-                Log.w("FlutterMediaSession", "MediaButtonReceiver: FlutterMediaSessionService is not running")
+                Log.d("FlutterMediaSession", "MediaButtonReceiver: service not running, delegating to Media3 MediaButtonReceiver")
+                androidx.media3.session.MediaButtonReceiver().onReceive(context, intent)
             }
         }
     }
