@@ -156,6 +156,7 @@ abstract class FlutterMediaSessionPlatform extends PlatformInterface {
     return Future.value();
   }
 
+  /// A stream of media actions dispatched by the platform or system media controls.
   Stream<MediaAction> get onMediaAction {
     throw UnimplementedError('onMediaAction has not been implemented.');
   }

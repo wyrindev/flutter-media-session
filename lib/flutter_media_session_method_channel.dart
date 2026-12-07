@@ -170,6 +170,7 @@ class MethodChannelFlutterMediaSession extends FlutterMediaSessionPlatform {
     }
   }
 
+  /// A broadcast stream of media actions received from the native platform event channel.
   @override
   Stream<MediaAction> get onMediaAction {
     return eventChannel.receiveBroadcastStream().map((event) {

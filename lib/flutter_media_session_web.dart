@@ -1,3 +1,6 @@
+/// The web implementation library for Flutter Media Session.
+library;
+
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -16,6 +19,9 @@ import 'src/models/action_slot_layout.dart';
 /// This class uses the browser's `navigator.mediaSession` API to integrate with
 /// system-level media controls and metadata displays.
 class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
+  /// Constructs a [FlutterMediaSessionWeb] instance.
+  FlutterMediaSessionWeb();
+
   final _actionController = StreamController<MediaAction>.broadcast();
   Duration? _currentDuration;
 
@@ -235,6 +241,7 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
     }
   }
 
+  /// A broadcast stream of media actions received from the browser's Media Session API.
   @override
   Stream<MediaAction> get onMediaAction => _actionController.stream;
 }
