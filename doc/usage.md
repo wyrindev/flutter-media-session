@@ -168,12 +168,14 @@ Session state maps directly to what the OS shows (background services, lock scre
   - **iOS**: Activates `AVAudioSession` with the `.playback` category and registers targets on `MPRemoteCommandCenter`.
   - **macOS**: Registers command targets with `MPRemoteCommandCenter`.
   - **Windows**: Obtains `SystemMediaTransportControls` for the application window HWND via `ISystemMediaTransportControlsInterop` and enables default controls.
+  - **Linux**: Owns `org.mpris.MediaPlayer2.<app>.instance<PID>` on the D-Bus session bus via `MprisPlayer`.
   - **Web**: Registers command handlers on `window.navigator.mediaSession`.
 - **`deactivate()`**:
   - Cancels high-level action handlers registered via `setActionHandler()`.
   - **Android**: Stops the foreground service, dismisses the system notification, and unbinds the Media3 session.
   - **iOS/macOS**: Clears now-playing info, releases power assertions, and removes remote command handlers.
   - **Windows**: Disables SMTC and resets timeline properties.
+  - **Linux**: Unregisters MPRIS D-Bus objects and releases the session bus name.
   - **Web**: Resets `navigator.mediaSession.playbackState` to `'none'`.
 
 ---
@@ -371,7 +373,7 @@ await session.setBackgroundKeepAlive(true);
 ```
 
 Platform implementation details:
-- **Android**: Acquires a `PARTIAL_WAKE_LOCK` and a `WIFI_MODE_FULL_HIGH_PERF` Wi-Fi lock, running under the `connectedDevice` foreground service type.
+- **Android**: Acquires a `PARTIAL_WAKE_LOCK` and a Wi-Fi lock (`WIFI_MODE_FULL_LOW_LATENCY` on API 29+, `WIFI_MODE_FULL_HIGH_PERF` below API 29), running under the `connectedDevice` foreground service type.
 - **Linux**: Inhibits system screensaver and idle sleep via D-Bus (`org.freedesktop.ScreenSaver` `Inhibit`/`UnInhibit`).
 - **macOS**: Holds an `IOPMAssertion` (`kIOPMAssertionTypePreventUserIdleSystemSleep`) preventing system idle sleep.
 - **Windows**: Calls `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`.
@@ -382,11 +384,11 @@ Platform implementation details:
 
 On Windows, portable or unpackaged `.exe` builds show up as "Unknown Application" in the SMTC volume flyout unless an Application User Model ID (AUMID) and a matching Start Menu shortcut are registered.
 
-Call `setWindowsAppUserModelId` during early initialization:
+Call `setAppId` (which replaces the deprecated `setWindowsAppUserModelId`) during early initialization:
 
 ```dart
 if (Platform.isWindows) {
-  await session.setWindowsAppUserModelId(
+  await session.setAppId(
     'Com.Company.MyApp',
     displayName: 'My App Name', // Creates Start Menu shortcut for unpackaged apps
     iconPath: r'C:\path\to\icon.ico', // Optional

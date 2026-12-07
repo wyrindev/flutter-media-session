@@ -1,209 +1,284 @@
 # AGENTS.md
 
-Agent instructions for working in this repository.
+Project-specific rules for modifying `flutter_media_session`.
+Read the relevant sections before changing code. These rules define architectural contracts and platform constraints; do not infer that an undocumented behavior is safe to change.
 
----
+## 1. Task Routing
 
-## Project Overview
+Use this section to locate the constraints relevant to a change.
 
-`flutter_media_session` is a Flutter federated plugin. It bridges player engines (`just_audio`, `media_kit`, etc.) to OS media hubs (Android notifications, iOS/macOS lock screen, Windows SMTC, Web MediaSession API) via a metadata and remote command routing layer.
+| Change area | Read |
+|---|---|
+| Public API, adapters, lifecycle, action routing | [Core API & Lifecycle](#2-core-api--lifecycle) |
+| MethodChannel, cross-platform payloads, interruptions | [Cross-Platform Contracts](#3-cross-platform-contracts) |
+| Android service, engine, media library, audio focus, media buttons | [Android](#4-android) |
+| iOS / macOS shared implementation, audio session, artwork | [Darwin](#5-darwin-ios--macos) |
+| Windows SMTC, threading, window lifecycle | [Windows](#6-windows) |
+| Linux MPRIS, D-Bus, keep-alive | [Linux](#7-linux) |
+| Browser Media Session API, seek, wake lock | [Web](#8-web) |
+| Commit format and changelog structure | [Repository Conventions](#9-repository-conventions) |
 
-- **No audio engine is included.** The plugin only handles metadata, playback state, and transport commands.
-- **Current version**: see `pubspec.yaml`
-- **Dart SDK**: `>=3.3.0 <4.0.0` / **Flutter SDK**: `>=3.3.0`
+When changing shared behavior, check both the core contract and every affected platform implementation.
 
----
+## 2. Core API & Lifecycle
 
-## Repository Layout
+### Public API boundary
 
-```
-lib/
-  flutter_media_session.dart              # Public singleton (FlutterMediaSession)
-  flutter_media_session_platform_interface.dart
-  flutter_media_session_method_channel.dart
-  flutter_media_session_web.dart
-  src/
-    models/
-      media_action.dart                   # MediaAction + static constants
-      media_metadata.dart                 # MediaMetadata
-      playback_state.dart                 # PlaybackState, PlaybackStatus, MediaRepeatMode
-      action_slot_layout.dart             # ActionSlotLayout
-    adapters/
-      media_session_adapter.dart          # MediaSessionAdapter interface
-android/                                  # Kotlin / AndroidX Media3
-darwin/                                   # Shared Swift (iOS + macOS)
-windows/                                  # C++ / WinRT SMTC
-doc/
-  usage.md
-  architecture.md
-  windows_setup.md
-  release.md
-  adapters/
-    just_audio.md
-    media_kit.md
-  api/                                    # dart doc output (generated, not hand-authored)
-.github/
-  ISSUE_TEMPLATE/
-    bug_report.yml
-    feature_request.yml
-  workflows/
-    ci.yml                                # Runs analyze + test on PRs
-    release.yml                           # Creates GitHub Release on tag push (skips -pre.* tags)
-    publish.yml                           # Publishes to pub.dev; requires manual approval
-  pull_request_template.md
-```
-
----
-
-## Key API Syntax
-
-### Activate / deactivate
-
-```dart
-final session = FlutterMediaSession();   // Singleton — factory returns same instance
-await session.activate();
-await session.deactivate();
-```
-
-`activate()` on Android automatically requests `POST_NOTIFICATIONS` permission before starting the foreground service. Do **not** call `requestNotificationPermission()` manually.
+- `FlutterMediaSession` is a singleton facade. Keep its API limited to:
+  - Lifecycle: `activate()` / `deactivate()`
+  - Adapter binding: `bind()` / `unbind()`
+  - Action routing: `setActionHandler()` / `clearActionHandler()`
+  - Platform opt-ins & queries: `setActionLayout()`, `setAutoHandleInterruptions()`, `setBackgroundKeepAlive()`, `setMediaLibrary()`, `setResumptionItem()`, `setAppId()`, `setSkipIntervals()`, `wasStartedInBackground()` (plus deprecated `setWindowsAppUserModelId()`)
+- State-pushing APIs belong **only** to `FlutterMediaSessionPlatform.instance`:
+  - `updateMetadata()`
+  - `updatePlaybackState()`
+  - `updateAvailableActions()`
+- Do not re-add state-pushing methods to `FlutterMediaSession`; they were removed from that facade in 3.0.0.
 
 ### Adapter binding
 
-```dart
-session.bind(adapter);   // Calls adapter.bind(session) internally; unbinds any previous adapter
-session.unbind();        // Cancels subscriptions; does NOT deactivate the session
-```
+- **MUST** bind adapters through `session.bind(adapter)`. Never call `adapter.bind()` directly.
+- `session.bind()` unbinds the previously bound adapter before binding the new one.
+- `session.unbind()` cancels adapter subscriptions. It does **not** call `deactivate()` unless the adapter was constructed with `manageLifecycle: true`.
 
-- Never call `adapter.bind()` directly — always go through `session.bind()`.
-- Adapters accept an optional `manageLifecycle: true` flag that calls `activate()` on bind and `deactivate()` on unbind automatically.
+### Interruption configuration order
 
-### Direct updates (low-level)
+- **MUST** call `setPauseWhenDucked(enabled && pauseWhenDucked)` before `setAutoHandleInterruptions(enabled)` inside `FlutterMediaSession.setAutoHandleInterruptions(...)`.
+- Reason: enabling interruption handling while playback is already active immediately requests Android audio focus. Android reads `pauseWhenDucked` to select `CONTENT_TYPE_SPEECH` vs `CONTENT_TYPE_MUSIC` and configure `willPauseWhenDucked`.
 
-Access via `FlutterMediaSessionPlatform.instance`, **not** `FlutterMediaSession`:
+## 3. Cross-Platform Contracts
 
-```dart
-await FlutterMediaSessionPlatform.instance.updateMetadata(const MediaMetadata(...));
-await FlutterMediaSessionPlatform.instance.updatePlaybackState(const PlaybackState(...));
-await FlutterMediaSessionPlatform.instance.updateAvailableActions({...});
-```
+### Reverse MethodChannel: media library browsing
 
-These methods do **not** exist on the public `FlutterMediaSession` class (removed in 3.0.0).
+- `MethodChannelFlutterMediaSession.setMediaLibrary()` installs a `MethodCallHandler` on `methodChannel` to answer native-initiated `getMediaLibraryChildren` requests (Android Auto / Media3).
+- **MUST NOT** replace or clear that handler elsewhere; doing so breaks Android Auto browsing.
+- Passing `null` to `setMediaLibrary()` intentionally tears down the handler.
 
-### Action layout (Android only)
+### Available-action payload filtering
 
-`setActionLayout` is called on `session`, not on the platform instance:
+- `MethodChannelFlutterMediaSession.updateAvailableActions()` sends `customLabel` and `customIconResource` only on Android.
+- Non-Android platforms receive only the custom action `name`, because only Android renders custom action buttons.
+- Preserve this platform-specific filtering when changing action serialization.
 
-```dart
-await session.setActionLayout(ActionSlotLayout.symmetrical(left: ..., right: ...));
-```
+### Android notification permission failure
 
-### MediaAction name strings
+- On Android, `activate()` catches `PlatformException` from `requestNotificationPermission()` and continues activation.
+- This is required for `FlutterMediaSessionEngine` background cold starts: there may be no `Activity` available to display a permission dialog.
+- Do not make notification permission failure fatal to activation in this path.
 
-Action names are plain `String`s matched by `switch` in `setActionHandler`. Use the defined static constants:
+## 4. Android
 
-| Constant | `name` string |
-| :--- | :--- |
-| `MediaAction.play` | `'play'` |
-| `MediaAction.pause` | `'pause'` |
-| `MediaAction.stop` | `'stop'` |
-| `MediaAction.skipToNext` | `'skipToNext'` |
-| `MediaAction.skipToPrevious` | `'skipToPrevious'` |
-| `MediaAction.seekTo` | `'seekTo'` |
-| `MediaAction.rewind` | `'rewind'` |
-| `MediaAction.fastForward` | `'fastForward'` |
-| `MediaAction.shuffle` | `'shuffle'` |
-| `MediaAction.repeat` | `'repeat'` |
+### Plugin-owned state and service startup
 
-Custom actions require `name`, `customLabel`, and `customIconResource` — use the factory:
+- The following state belongs to `FlutterMediaSessionPlugin`, **not** `FlutterMediaSessionService`, so it survives `deactivate()` and service restarts:
+  - `handlesInterruptions`
+  - `backgroundKeepAlive`
+  - `pauseWhenDucked`
+  - `mediaLibraryEnabled`
+- Calls received before `Service.onCreate()` completes are buffered on the plugin:
+  - `pendingMetadata`
+  - `pendingPlaybackState`
+  - `pendingAvailableActions`
+  - `pendingActionLayout`
+- `onServiceCreated()` flushes buffered state through `syncPendingData()`.
+- Preserve this ownership and buffering behavior when changing service initialization.
 
-```dart
-MediaAction.custom(
-  name: 'my_action',
-  customLabel: 'My Label',
-  customIconResource: 'ic_my_icon',   // Must exist in android/app/src/main/res/drawable*
-)
-```
+### Empty playlist vs placeholder item
 
-### PlaybackState fields
+- If a media library or resumption item is configured, `ForwardingPlayer` exposes an **empty playlist** until metadata or playback state arrives. This allows Media3 to invoke `onPlaybackResumption`.
+- For transport-controls-only apps, start with a **paused placeholder item** instead.
+- Do not unify these paths: they serve different Media3 startup behavior.
 
-```dart
-PlaybackState(
-  status: PlaybackStatus.playing,         // required
-  position: Duration(seconds: 30),        // default: Duration.zero
-  speed: 1.0,                             // default: 1.0
-  bufferedPosition: Duration(seconds: 60),// default: Duration.zero
-  repeatMode: MediaRepeatMode.none,       // .none / .one / .all — default: .none
-  shuffleModeEnabled: false,              // default: false
-)
-```
+### ResumptionReceiver / MediaButtonReceiver
 
-`position` and `bufferedPosition` serialize to milliseconds (`positionMs`, `bufferedPositionMs`) over the method channel. Do not pass `Duration` in milliseconds manually.
+- `MediaButtonReceiver` is disabled by default in `AndroidManifest.xml`.
+- `setResumptionItem()` toggles it through `PackageManager.setComponentEnabledSetting` only while a resumption item is saved.
+- Media3 treats an enabled `MediaButtonReceiver` as an unconditional promise that playback can resume. Leaving it enabled can make System UI retain a persistent resume card after the app closes.
+- Component-enabled changes take effect from the **next session build**.
 
-### ActionSlotLayout
+### Background FlutterEngine cold start
 
-Three constructors:
+- Background engine startup requires:
+  - `dev.wyrin.flutter_media_session.background_engine` enabled in the manifest.
+  - `MainActivity` extending `FlutterMediaSessionActivity` or `FlutterMediaSessionFragmentActivity`.
+- Android Auto can then cold-start `main()` without an `Activity`; `startedInBackground = true`.
+- **MUST NOT** call `activate()` or start playback while `wasStartedInBackground() == true`, until a `playFromMediaId` or `playFromSearch` action arrives.
+- Reason: early activation steals active-session focus from the app that is currently playing.
+- `FlutterMediaSessionActivity` clears `startedInBackground` on attach and returns `shouldDestroyEngineWithHost() == false`; this keeps the service-owned engine alive when the UI closes.
 
-```dart
-// Symmetrical (Spotify-style): [left?, skipPrev, playPause, skipNext, right?]
-ActionSlotLayout.symmetrical(left: ..., right: ...)
+### Foreground service type override
 
-// Sequential: [skipPrev, playPause, skipNext, custom1?, custom2?]
-ActionSlotLayout.sequential(custom1: ..., custom2: ...)
+- The plugin manifest declares `mediaPlayback|connectedDevice`.
+- If a consuming app removes `FOREGROUND_SERVICE_CONNECTED_DEVICE`, it must also override the `<service>` declaration with:
+  - `tools:replace="android:foregroundServiceType"`
+  - `android:foregroundServiceType="mediaPlayback"`
+- Otherwise Android 14+ can throw `SecurityException`.
 
-// Explicit
-ActionSlotLayout([action1, action2, action3], compactActionIndices: [0, 1, 2])
-```
+### Hardware media buttons on Android <= 11
 
-`compactActionIndices` is **inferred automatically** for the two presets when omitted. Pass it explicitly only when the default three-button compact view is not appropriate.
+`MediaButtonRoutingCompat` requires all of the following for API <= 30:
 
----
+1. Play and pause a silent `AudioTrack` once through `ensureAudioPlaybackRegistration()`, so Android audio policy registers the UID as an active media player.
+2. Use reflection through `mImpl` -> `mSessionFwk` -> `mCallback` `Handler` to intercept `Intent.EXTRA_KEY_EVENT`.
+3. Keep the required Media3 / support classes in `android/consumer-rules.pro`:
+   - `androidx.media3.session.**`
+   - `android.support.v4.media.session.**`
+4. During teardown, explicitly clear `mSessionFwk.isActive = false` and call `setMediaButtonReceiver(null)` so other apps can reclaim media buttons.
 
-## Commit & PR Conventions
+Do not remove any of these steps independently without validating the legacy hardware-button path.
 
-Format: `<type>(<platform>): <description>`
+### Foreground key interception
 
-- **Types**: `feat`, `fix`, `docs`, `refactor`, `style`, `test`, `chore`
-- **Platforms**: `android`, `ios`, `macos`, `windows`, `web`, `all`, `core`
+- `FlutterMediaSessionPlugin` wraps the `Activity` `Window.Callback` while foregrounded.
+- It intercepts `KEYCODE_MEDIA_*` and `KEYCODE_HEADSETHOOK`.
+- It also forces `volumeControlStream = STREAM_MUSIC`.
 
-Example: `fix(android): cancel notification on deactivate`
+### Background keep-alive
 
----
+- `setBackgroundKeepAlive(true)` acquires:
+  - `PARTIAL_WAKE_LOCK`
+  - `WIFI_MODE_FULL_LOW_LATENCY` on API 29+
+  - `WIFI_MODE_FULL_HIGH_PERF` below API 29
+- This supports off-device playback control connections (for example, Chromecast / DLNA sockets) that Doze may otherwise reap.
+- These locks are no-ops unless the corresponding manifest permissions are declared.
 
-## Documentation Conventions
+## 5. Darwin (iOS & macOS)
 
-- One `###` section per platform within a feature description when behavior differs.
-- Code blocks in docs always use the full import path (`package:flutter_media_session/flutter_media_session.dart`).
-- `FlutterMediaSessionPlatform.instance` (not `FlutterMediaSession`) for low-level API examples.
-- CHANGELOG entries follow `### Features` / `### Bug Fixes` / `### Improvements` / `### Breaking Changes` / `### Deprecations` with two-space indented bullets and `---` separators between versions.
+### Shared implementation
 
----
+- iOS and macOS share `darwin/flutter_media_session/Sources/flutter_media_session/`.
+- `sharedDarwinSource: true` is intentional. Keep shared behavior in this source tree unless a platform-specific difference requires separation.
 
-## Platform-Specific Notes
+### iOS audio session and route changes
 
-### Android
+- `activate()` configures `AVAudioSession` as `.playback` with `.default`.
+- `AVAudioSession.routeChangeNotification` observes `.oldDeviceUnavailable` and emits `pause`.
+- Do not reconfigure `AVAudioSession` externally; background command routing depends on `UIBackgroundModes: audio` in `Info.plist`.
 
-- Foreground service type declared as `mediaPlayback|connectedDevice`. If stripping `FOREGROUND_SERVICE_CONNECTED_DEVICE`, also override the `<service>` declaration with `tools:replace="android:foregroundServiceType"` set to `"mediaPlayback"` — otherwise Android 14+ throws `SecurityException`.
-- Custom action icons must be in `android/app/src/main/res/drawable*`. String is the resource name without extension (e.g., `ic_repeat_all`, not `ic_repeat_all.xml`).
-- `setBackgroundKeepAlive(true)` acquires `PARTIAL_WAKE_LOCK` + `WIFI_MODE_FULL_HIGH_PERF`. Both are no-ops unless the permission is declared.
+### Artwork asynchronous-load race
 
-### iOS
+- `MediaSessionManager.loadArtwork` checks `currentArtworkUri == uri` after asynchronous HTTP / file loads.
+- It cancels superseded `URLSessionDataTask`s before updating `MPNowPlayingInfoCenter`.
+- Preserve the URI check and cancellation behavior to prevent stale artwork from overwriting newer metadata.
 
-- Requires `UIBackgroundModes: audio` in `Info.plist` for background command routing.
-- `AVAudioSession` is configured automatically on `activate()`. Do not configure it again externally.
+### Keep-alive
 
-### Windows
+- macOS uses `IOPMAssertionCreateWithName` with `kIOPMAssertionTypePreventUserIdleSystemSleep`; release it on `deactivate()`.
+- iOS keep-alive is intentionally a no-op.
 
-- SMTC is obtained per-window via `HWND`. `activate()` must be called after the window is created (i.e., after `runApp`).
-- For unpackaged/portable `.exe` builds, call `setWindowsAppUserModelId` before `activate()`. If using MSIX or an installer that creates the shortcut, omit `displayName` to avoid duplicate shortcuts.
-- WinRT callbacks fire on thread-pool threads. The plugin dispatches to the Flutter UI thread via `PostMessage`. Do not call Flutter methods from native WinRT callbacks directly.
+## 6. Windows
 
-### Web
+### SMTC callback thread affinity
 
-- The Screen Wake Lock (`setBackgroundKeepAlive`) is best-effort and revokes when the page loses visibility.
-- `updateAvailableActions` controls which browser action handlers are registered. Unregistered actions are silently ignored by the browser.
+- WinRT SMTC callbacks can run on background thread-pool threads:
+  - `ButtonPressed`
+  - `PlaybackPositionChangeRequested`
+  - `ShuffleEnabledChangeRequested`
+  - `AutoRepeatModeChangeRequested`
+- **MUST NOT** call Flutter or `EventSink` directly from these callbacks.
+- Marshal to the Flutter window thread:
+  1. `PostMessage` `WM_MEDIA_ACTION` to `root_hwnd`.
+  2. Handle it in `HandleWindowProc`, registered through `RegisterTopLevelWindowProcDelegate`.
 
----
+### Root HWND and activation timing
 
-## Linting
+- Obtain SMTC through `ISystemMediaTransportControlsInterop::GetForWindow(root_hwnd)`.
+- Resolve `root_hwnd` using `GetAncestor(hwnd, GA_ROOT)`.
+- `activate()` before the Flutter window exists is a no-op; preserve this timing constraint.
 
-`analysis_options.yaml` extends `package:flutter_lints/flutter.yaml`. The `analyzer` excludes `doc/**`, `build/**`, `android/**`, and `windows/**`. Run `flutter analyze` before committing Dart changes.
+### Initial shuffle / repeat state
+
+- `InitSmtc()` explicitly initializes:
+  - `ShuffleEnabled(false)`
+  - `AutoRepeatMode(None)`
+- Without this priming, Windows may never emit `ShuffleEnabledChangeRequested` or `AutoRepeatModeChangeRequested`.
+
+### Metadata deduplication
+
+- Cache `last_title_`, `last_artist_`, `last_album_`, and `last_artwork_str_`.
+- Skip identical `DisplayUpdater` updates; redundant updates can make the Windows volume flyout flicker.
+
+### App identity
+
+- For unpackaged `.exe` builds, call `setAppId` before `activate()` to set the process AUMID and create a Start Menu shortcut.
+- `setAppId` replaces deprecated `setWindowsAppUserModelId`.
+- For MSIX / installer builds, omit `displayName` to avoid duplicate shortcuts.
+
+## 7. Linux
+
+### MPRIS ownership
+
+- `MprisPlayer` uses `gio` / GLib directly; no external daemon is required.
+- On `activate()`, it owns `org.mpris.MediaPlayer2.<app>.instance<PID>` on the session bus.
+- On `deactivate()`, it releases that name.
+
+### App identity
+
+- `setAppId` sets:
+  - MPRIS `DesktopEntry` to the `.desktop` filename basename without `.desktop`.
+  - MPRIS `Identity` to `displayName`.
+
+### Keep-alive
+
+- Uses `org.freedesktop.ScreenSaver` `Inhibit` / `UnInhibit`.
+- The inhibition cookie must be released during plugin `dispose`.
+
+## 8. Web
+
+### Play / pause action pairing
+
+- `updateAvailableActions()` automatically pairs `play` and `pause`: enabling either enables both.
+- Unregistered actions have their handlers set to `null`.
+- Preserve the pairing so browsers retain the play/pause toggle counterpart.
+
+### Seek-bar position state
+
+- `setPositionState()` uses the duration cached by the most recent `updateMetadata()`.
+- If no duration is cached, it uses `0.0`.
+- Browsers generally require a non-zero duration to render a seek bar.
+
+### Wake Lock limitation
+
+- `navigator.wakeLock.request('screen')` is best-effort.
+- The browser revokes it when the tab loses visibility; it cannot keep a backgrounded tab's CPU or network alive.
+- Do not treat Web keep-alive as equivalent to native-platform keep-alive.
+
+## 9. Repository Conventions
+
+### Commit / PR format
+
+Use one of these formats:
+
+- With a platform: `<type>(<platform>): <description>`
+- Without a platform: `<type>: <description>`
+
+Allowed types:
+- `feat`
+- `fix`
+- `docs`
+- `refactor`
+- `style`
+- `test`
+- `chore`
+
+Allowed platform values (when a platform is included):
+- `android`
+- `ios`
+- `macos`
+- `windows`
+- `linux`
+- `web`
+- `all`
+- `core`
+
+### Changelog
+
+Use these headings as applicable:
+- `### Features`
+- `### Bug Fixes`
+- `### Improvements`
+- `### Breaking Changes`
+- `### Deprecations`
+
+Additional rules:
+- Do not indent top-level bullets (indent nested bullets by two spaces).

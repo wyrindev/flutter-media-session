@@ -19,18 +19,12 @@ If you discover a security vulnerability, report it privately rather than creati
 ### Preferred Method: GitHub Private Vulnerability Reporting
 You can report security vulnerabilities privately via GitHub:
 1. Navigate to the repository's [Security Advisory Tab](https://github.com/wyrindev/flutter-media-session/security/advisories).
-2. Click **"Report a vulnerability"**.
+2. Click **"New draft security advisory"**.
 3. Fill out the advisory form with details on how to reproduce the issue.
 
 ### Alternative Method: Email
 If GitHub Private Vulnerability Reporting is unavailable, you can contact the maintainer directly via email:
 - **`wyrindev@proton.me`** or **`wyrindev@gmail.com`**
-
-Please include:
-- A description of the vulnerability and its potential impact.
-- Affected platforms.
-- Steps to reproduce or a minimal proof-of-concept example.
-- Any suggested mitigations.
 
 ### Response
 - **Response Time**: Receipt will be acknowledged within 48 hours.

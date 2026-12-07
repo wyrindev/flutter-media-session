@@ -38,7 +38,7 @@ When packaged as an MSIX (for instance using the [`msix`](https://pub.dev/packag
 
 ### 2. Unpackaged / Portable Distribution
 
-For portable builds (`.zip`) or unpackaged apps without an installer, call `setWindowsAppUserModelId` during early initialization:
+For portable builds (`.zip`) or unpackaged apps without an installer, call `setAppId` (which replaces the deprecated `setWindowsAppUserModelId`) during early initialization:
 
 ```dart
 import 'dart:io';
@@ -50,7 +50,7 @@ Future<void> main() async {
 
   if (Platform.isWindows) {
     // Call early before initializing playback sessions
-    await FlutterMediaSession().setWindowsAppUserModelId(
+    await FlutterMediaSession().setAppId(
       'Com.Company.MyApp',
       displayName: 'My App Name', // Creates Start Menu shortcut required by SMTC
       iconPath: r'C:\path\to\icon.ico', // Optional icon path
@@ -76,7 +76,7 @@ If your app uses a Windows installer, configure it to attach the AUMID property 
 #### Dart Initialization
 ```dart
 if (Platform.isWindows) {
-  await FlutterMediaSession().setWindowsAppUserModelId('Com.Company.MyApp');
+  await FlutterMediaSession().setAppId('Com.Company.MyApp');
 }
 ```
 

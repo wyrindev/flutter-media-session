@@ -17,6 +17,7 @@ Closes #
 - [ ] iOS
 - [ ] macOS
 - [ ] Windows
+- [ ] Linux
 - [ ] Web
 
 ## Checklist

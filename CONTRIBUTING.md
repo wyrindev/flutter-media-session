@@ -40,7 +40,7 @@ When opening a Pull Request, **check "Allow edits from maintainers"**.
 `<type>(<platform>): <description>`
 
 - **Types**: `feat`, `fix`, `docs`, `refactor`, `style`, `test`, `chore`
-- **Platforms (optional)**: `android`, `ios`, `macos`, `windows`, `web`, `all`, `core`
+- **Platforms (optional)**: `android`, `ios`, `macos`, `windows`, `linux`, `web`, `all`, `core`
 
 **Example**: `feat(android): add support for custom media actions`
 
