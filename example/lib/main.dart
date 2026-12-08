@@ -136,7 +136,8 @@ class _PlayerHomeState extends State<PlayerHome> {
       title: 'We Wish you a Merry Christmas',
       artist: 'Kevin MacLeod',
       artwork: 'https://picsum.photos/400/400?seed=1',
-      url: 'https://static.wyrin.dev/christmas/01-we-wish-you-a-merry-christmas.mp3',
+      url:
+          'https://static.wyrin.dev/christmas/01-we-wish-you-a-merry-christmas.mp3',
     ),
     Track(
       title: 'Nouvelle Noel',
@@ -148,7 +149,8 @@ class _PlayerHomeState extends State<PlayerHome> {
       title: 'Interior Birdecorator Explore FESTIVE',
       artist: 'Abstraction',
       artwork: 'https://picsum.photos/400/400?seed=3',
-      url: 'https://static.wyrin.dev/christmas/03-interior-birdecorator-explore-festive.mp3',
+      url:
+          'https://static.wyrin.dev/christmas/03-interior-birdecorator-explore-festive.mp3',
     ),
     Track(
       title: 'Oh, Christmas Tree',
@@ -178,7 +180,8 @@ class _PlayerHomeState extends State<PlayerHome> {
       title: 'Happy synths loop with slight christmas feeling',
       artist: 'Uncommon Ear',
       artwork: 'https://picsum.photos/400/400?seed=8',
-      url: 'https://static.wyrin.dev/christmas/08-happy-synths-loop-with-slight-christmas-feeling.mp3',
+      url:
+          'https://static.wyrin.dev/christmas/08-happy-synths-loop-with-slight-christmas-feeling.mp3',
     ),
     Track(
       title: 'Jingle Bells',
@@ -196,7 +199,8 @@ class _PlayerHomeState extends State<PlayerHome> {
       title: 'Dance of the Sugar Plum Fairies',
       artist: 'Kevin MacLeod',
       artwork: 'https://picsum.photos/400/400?seed=11',
-      url: 'https://static.wyrin.dev/christmas/11-dance-of-the-sugar-plum-fairies.mp3',
+      url:
+          'https://static.wyrin.dev/christmas/11-dance-of-the-sugar-plum-fairies.mp3',
     ),
     Track(
       title: 'Adeste Fideles (Shorter)',
@@ -226,7 +230,8 @@ class _PlayerHomeState extends State<PlayerHome> {
       title: "Jesu, Joy of Man's Desiring",
       artist: 'Kevin MacLeod',
       artwork: 'https://picsum.photos/400/400?seed=16',
-      url: 'https://static.wyrin.dev/christmas/16-jesu-joy-of-man-s-desiring.mp3',
+      url:
+          'https://static.wyrin.dev/christmas/16-jesu-joy-of-man-s-desiring.mp3',
     ),
     Track(
       title: 'Up on a Housetop',
@@ -268,7 +273,8 @@ class _PlayerHomeState extends State<PlayerHome> {
       title: 'Angels We Have Heard on High',
       artist: 'Kevin MacLeod',
       artwork: 'https://picsum.photos/400/400?seed=23',
-      url: 'https://static.wyrin.dev/christmas/23-angels-we-have-heard-on-high.mp3',
+      url:
+          'https://static.wyrin.dev/christmas/23-angels-we-have-heard-on-high.mp3',
     ),
     Track(
       title: 'What Child is This',
@@ -280,19 +286,22 @@ class _PlayerHomeState extends State<PlayerHome> {
       title: 'Angels We Have Heard on High',
       artist: 'Kevin MacLeod',
       artwork: 'https://picsum.photos/400/400?seed=25',
-      url: 'https://static.wyrin.dev/christmas/25-angels-we-have-heard-on-high.mp3',
+      url:
+          'https://static.wyrin.dev/christmas/25-angels-we-have-heard-on-high.mp3',
     ),
     Track(
       title: 'Oh, Little Town of Bethlehem',
       artist: 'Kevin MacLeod',
       artwork: 'https://picsum.photos/400/400?seed=26',
-      url: 'https://static.wyrin.dev/christmas/26-oh-little-town-of-bethlehem.mp3',
+      url:
+          'https://static.wyrin.dev/christmas/26-oh-little-town-of-bethlehem.mp3',
     ),
     Track(
       title: 'It Came Upon a Midnight Clear',
       artist: 'Kevin MacLeod',
       artwork: 'https://picsum.photos/400/400?seed=27',
-      url: 'https://static.wyrin.dev/christmas/27-it-came-upon-a-midnight-clear.mp3',
+      url:
+          'https://static.wyrin.dev/christmas/27-it-came-upon-a-midnight-clear.mp3',
     ),
   ];
 
