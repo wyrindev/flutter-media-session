@@ -6,7 +6,6 @@ import 'dart:io';
 import 'dart:math';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'models/track.dart';
@@ -132,17 +131,172 @@ class _PlayerHomeState extends State<PlayerHome> {
   final List<StreamSubscription> _audioSubscriptions = [];
   Timer? _positionSyncTimer;
 
-  AudioSourceType _audioSource = AudioSourceType.soundHelix;
+  static const List<Track> _christmasPlaylist = [
+    Track(
+      title: 'We Wish you a Merry Christmas',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=1',
+      url: 'https://static.wyrin.dev/christmas/01-we-wish-you-a-merry-christmas.mp3',
+    ),
+    Track(
+      title: 'Nouvelle Noel',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=2',
+      url: 'https://static.wyrin.dev/christmas/02-nouvelle-noel.mp3',
+    ),
+    Track(
+      title: 'Interior Birdecorator Explore FESTIVE',
+      artist: 'Abstraction',
+      artwork: 'https://picsum.photos/400/400?seed=3',
+      url: 'https://static.wyrin.dev/christmas/03-interior-birdecorator-explore-festive.mp3',
+    ),
+    Track(
+      title: 'Oh, Christmas Tree',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=4',
+      url: 'https://static.wyrin.dev/christmas/04-oh-christmas-tree.mp3',
+    ),
+    Track(
+      title: 'Holiday Weasel',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=5',
+      url: 'https://static.wyrin.dev/christmas/05-holiday-weasel.mp3',
+    ),
+    Track(
+      title: 'Sleigh Bell One Shots 12',
+      artist: 'Uncommon Ear',
+      artwork: 'https://picsum.photos/400/400?seed=6',
+      url: 'https://static.wyrin.dev/christmas/06-sleigh-bell-one-shots-12.mp3',
+    ),
+    Track(
+      title: 'Christmas Rap',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=7',
+      url: 'https://static.wyrin.dev/christmas/07-christmas-rap.mp3',
+    ),
+    Track(
+      title: 'Happy synths loop with slight christmas feeling',
+      artist: 'Uncommon Ear',
+      artwork: 'https://picsum.photos/400/400?seed=8',
+      url: 'https://static.wyrin.dev/christmas/08-happy-synths-loop-with-slight-christmas-feeling.mp3',
+    ),
+    Track(
+      title: 'Jingle Bells',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=9',
+      url: 'https://static.wyrin.dev/christmas/09-jingle-bells.mp3',
+    ),
+    Track(
+      title: 'Wish Background',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=10',
+      url: 'https://static.wyrin.dev/christmas/10-wish-background.mp3',
+    ),
+    Track(
+      title: 'Dance of the Sugar Plum Fairies',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=11',
+      url: 'https://static.wyrin.dev/christmas/11-dance-of-the-sugar-plum-fairies.mp3',
+    ),
+    Track(
+      title: 'Adeste Fideles (Shorter)',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=12',
+      url: 'https://static.wyrin.dev/christmas/12-adeste-fideles-shorter.mp3',
+    ),
+    Track(
+      title: 'Deck the Halls B',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=13',
+      url: 'https://static.wyrin.dev/christmas/13-deck-the-halls-b.mp3',
+    ),
+    Track(
+      title: 'Adeste Fideles Waltz',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=14',
+      url: 'https://static.wyrin.dev/christmas/14-adeste-fideles-waltz.mp3',
+    ),
+    Track(
+      title: 'Jingle Bells',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=15',
+      url: 'https://static.wyrin.dev/christmas/15-jingle-bells.mp3',
+    ),
+    Track(
+      title: "Jesu, Joy of Man's Desiring",
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=16',
+      url: 'https://static.wyrin.dev/christmas/16-jesu-joy-of-man-s-desiring.mp3',
+    ),
+    Track(
+      title: 'Up on a Housetop',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=17',
+      url: 'https://static.wyrin.dev/christmas/17-up-on-a-housetop.mp3',
+    ),
+    Track(
+      title: 'Farting Around',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=18',
+      url: 'https://static.wyrin.dev/christmas/18-farting-around.mp3',
+    ),
+    Track(
+      title: 'Jingle Bells (Calm)',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=19',
+      url: 'https://static.wyrin.dev/christmas/19-jingle-bells-calm.mp3',
+    ),
+    Track(
+      title: 'Krampus Workshop',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=20',
+      url: 'https://static.wyrin.dev/christmas/20-krampus-workshop.mp3',
+    ),
+    Track(
+      title: 'Wintery loop',
+      artist: 'Uncommon Ear',
+      artwork: 'https://picsum.photos/400/400?seed=21',
+      url: 'https://static.wyrin.dev/christmas/21-wintery-loop.mp3',
+    ),
+    Track(
+      title: 'Silent Night',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=22',
+      url: 'https://static.wyrin.dev/christmas/22-silent-night.mp3',
+    ),
+    Track(
+      title: 'Angels We Have Heard on High',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=23',
+      url: 'https://static.wyrin.dev/christmas/23-angels-we-have-heard-on-high.mp3',
+    ),
+    Track(
+      title: 'What Child is This',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=24',
+      url: 'https://static.wyrin.dev/christmas/24-what-child-is-this.mp3',
+    ),
+    Track(
+      title: 'Angels We Have Heard on High',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=25',
+      url: 'https://static.wyrin.dev/christmas/25-angels-we-have-heard-on-high.mp3',
+    ),
+    Track(
+      title: 'Oh, Little Town of Bethlehem',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=26',
+      url: 'https://static.wyrin.dev/christmas/26-oh-little-town-of-bethlehem.mp3',
+    ),
+    Track(
+      title: 'It Came Upon a Midnight Clear',
+      artist: 'Kevin MacLeod',
+      artwork: 'https://picsum.photos/400/400?seed=27',
+      url: 'https://static.wyrin.dev/christmas/27-it-came-upon-a-midnight-clear.mp3',
+    ),
+  ];
 
-  List<Track> get _playlist => List.generate(17, (index) {
-        final id = index + 1;
-        return Track(
-          title: 'SoundHelix Song $id',
-          artist: 'SoundHelix',
-          artwork: 'https://picsum.photos/400/400?seed=$id',
-          url: '${_audioSource.baseUrl}/SoundHelix-Song-$id.mp3',
-        );
-      });
+  List<Track> get _playlist => _christmasPlaylist;
 
   Track get current => _playlist[_currentIndex];
 
@@ -153,7 +307,6 @@ class _PlayerHomeState extends State<PlayerHome> {
   void initState() {
     super.initState();
     _loadAppVersion();
-    _loadSavedAudioSource();
     _adapter = _ExamplePlayerAdapter(this);
     _availableActions = {
       MediaAction.play,
@@ -205,22 +358,6 @@ class _PlayerHomeState extends State<PlayerHome> {
     } catch (_) {
       // Fallback or ignore in test / unsupported environments
     }
-  }
-
-  Future<void> _loadSavedAudioSource() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedSource = prefs.getString('preferred_audio_source');
-      if (savedSource != null && mounted) {
-        final matched =
-            AudioSourceType.values.where((e) => e.name == savedSource);
-        if (matched.isNotEmpty && matched.first != _audioSource) {
-          setState(() {
-            _audioSource = matched.first;
-          });
-        }
-      }
-    } catch (_) {}
   }
 
   void _listenMediaSessionActions() {
@@ -644,36 +781,6 @@ class _PlayerHomeState extends State<PlayerHome> {
     _updatePlayback();
   }
 
-  void _changeAudioSource(AudioSourceType newSource) async {
-    if (_audioSource == newSource) return;
-    setState(() {
-      _audioSource = newSource;
-    });
-
-    SharedPreferences.getInstance().then((prefs) {
-      prefs.setString('preferred_audio_source', newSource.name);
-    }).catchError((_) {});
-
-    // If currently playing or loaded, reload track from new source preserving position if possible
-    if (_status == PlaybackStatus.playing) {
-      final currentPos = _position;
-      _loadedUrl = null;
-      setState(() {
-        _isBuffering = true;
-      });
-      _updatePlayback();
-      try {
-        await _audioPlayer.stop();
-        _loadedUrl = current.url;
-        await _audioPlayer.play(UrlSource(current.url), position: currentPos);
-      } catch (e) {
-        _handleError();
-      }
-    } else {
-      _loadedUrl = null;
-    }
-  }
-
   /// Switches to track [newIndex]; a resumed track continues from [start] once it is playing.
   void _playIndex(int newIndex,
       {bool pushHistory = true, Duration? start}) async {
@@ -897,8 +1004,6 @@ class _PlayerHomeState extends State<PlayerHome> {
                                 setState(() => _backgroundKeepAlive = val);
                                 _plugin.setBackgroundKeepAlive(val);
                               },
-                              audioSource: _audioSource,
-                              onAudioSourceChanged: _changeAudioSource,
                             ),
                           ],
                         ),
@@ -975,8 +1080,6 @@ class _PlayerHomeState extends State<PlayerHome> {
                         setState(() => _backgroundKeepAlive = val);
                         _plugin.setBackgroundKeepAlive(val);
                       },
-                      audioSource: _audioSource,
-                      onAudioSourceChanged: _changeAudioSource,
                     ),
                   ],
                 ),

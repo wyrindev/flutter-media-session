@@ -92,4 +92,4 @@ _mediaSession.setActionHandler(
 
 ## Demo Songs
 
-The example uses creative commons audio from [SoundHelix](https://www.soundhelix.com/song-examples) and images from [Picsum](https://picsum.photos/).
+The example uses Christmas music sourced from [Uncommon Ear](https://uncommonear.com/music/christmas-music), including tracks by **Kevin MacLeod** (licensed under [CC BY](https://creativecommons.org/licenses/by/4.0/)) and **Abstraction**, as well as images from [Picsum](https://picsum.photos/).

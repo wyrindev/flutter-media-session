@@ -3,15 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_media_session/flutter_media_session.dart';
 
-enum AudioSourceType {
-  soundHelix('Official', 'https://www.soundhelix.com/examples/mp3'),
-  wyrin('CDN', 'https://static.wyrin.dev');
-
-  final String label;
-  final String baseUrl;
-  const AudioSourceType(this.label, this.baseUrl);
-}
-
 enum ActionSlotLayoutMode {
   symmetrical('Symmetrical'),
   sequential('Sequential');
@@ -36,8 +27,6 @@ class SettingsPanel extends StatelessWidget {
   final void Function(bool) onPauseWhenDuckedChanged;
   final bool backgroundKeepAlive;
   final void Function(bool) onBackgroundKeepAliveChanged;
-  final AudioSourceType audioSource;
-  final ValueChanged<AudioSourceType> onAudioSourceChanged;
 
   const SettingsPanel({
     super.key,
@@ -56,8 +45,6 @@ class SettingsPanel extends StatelessWidget {
     required this.onPauseWhenDuckedChanged,
     required this.backgroundKeepAlive,
     required this.onBackgroundKeepAliveChanged,
-    required this.audioSource,
-    required this.onAudioSourceChanged,
   });
 
   @override
@@ -222,29 +209,6 @@ class SettingsPanel extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        const Divider(),
-        const SizedBox(height: 8),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text("Audio Source"),
-          trailing: SegmentedButton<AudioSourceType>(
-            segments: const [
-              ButtonSegment(
-                value: AudioSourceType.soundHelix,
-                label: Text('Official'),
-              ),
-              ButtonSegment(
-                value: AudioSourceType.wyrin,
-                label: Text('CDN'),
-              ),
-            ],
-            selected: {audioSource},
-            onSelectionChanged: (set) {
-              onAudioSourceChanged(set.first);
-            },
-          ),
-        ),
       ],
     );
   }
