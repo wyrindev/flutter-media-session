@@ -59,6 +59,10 @@ class MediaSessionManager: NSObject {
         configureAudioSession()
         #endif
 
+        // Registering twice would duplicate every command target (and the route
+        // change observer), so activating an already active session is a no-op.
+        guard commandTargets.isEmpty else { return }
+
         let center = MPRemoteCommandCenter.shared()
 
         registerCommand(center.playCommand, action: "play")

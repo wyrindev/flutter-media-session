@@ -54,6 +54,15 @@ When changing shared behavior, check both the core contract and every affected p
 - **MUST NOT** replace or clear that handler elsewhere; doing so breaks Android Auto browsing.
 - Passing `null` to `setMediaLibrary()` intentionally tears down the handler.
 
+### Event channel subscription sharing
+
+- `MethodChannelFlutterMediaSession.onMediaAction` caches one `EventChannel` subscription and exposes it as a broadcast stream. Android, Darwin, Windows and Linux platform handlers hold a single event sink, so a second native subscription would replace the first listener's sink and starve it.
+- Do not create a new `receiveBroadcastStream()` subscription per getter call, and keep platform stream handlers tolerant of a single sink.
+
+### App identity opt-in
+
+- `setAppId` is implemented on Windows (AUMID) and Linux (MPRIS `DesktopEntry`/`Identity`) only. On Android, iOS, macOS and Web it must stay a no-op: `MethodChannelFlutterMediaSession` filters by target platform and `FlutterMediaSessionWeb` overrides it.
+
 ### Available-action payload filtering
 
 - `MethodChannelFlutterMediaSession.updateAvailableActions()` sends `customLabel` and `customIconResource` only on Android.

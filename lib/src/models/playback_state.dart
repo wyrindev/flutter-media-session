@@ -75,15 +75,26 @@ class PlaybackState {
       };
 
   /// Creates a [PlaybackState] instance from a JSON map.
+  ///
+  /// Missing or malformed fields fall back to the constructor defaults, so a
+  /// map from an older or partial platform implementation still parses.
   factory PlaybackState.fromJson(Map<String, dynamic> json) {
+    final statusName = json['status'];
+    final repeatIndex = json['repeatMode'];
     return PlaybackState(
-      status: PlaybackStatus.values.byName(json['status'] as String),
-      position: Duration(milliseconds: json['positionMs'] as int),
-      speed: (json['speed'] as num).toDouble(),
-      bufferedPosition:
-          Duration(milliseconds: json['bufferedPositionMs'] as int),
-      repeatMode: json['repeatMode'] != null
-          ? MediaRepeatMode.values[json['repeatMode'] as int]
+      status: PlaybackStatus.values.firstWhere(
+        (status) => status.name == statusName,
+        orElse: () => PlaybackStatus.idle,
+      ),
+      position:
+          Duration(milliseconds: (json['positionMs'] as num?)?.toInt() ?? 0),
+      speed: (json['speed'] as num?)?.toDouble() ?? 1.0,
+      bufferedPosition: Duration(
+          milliseconds: (json['bufferedPositionMs'] as num?)?.toInt() ?? 0),
+      repeatMode: repeatIndex is int &&
+              repeatIndex >= 0 &&
+              repeatIndex < MediaRepeatMode.values.length
+          ? MediaRepeatMode.values[repeatIndex]
           : MediaRepeatMode.none,
       shuffleModeEnabled: json['shuffleModeEnabled'] as bool? ?? false,
     );

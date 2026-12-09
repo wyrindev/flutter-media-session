@@ -88,6 +88,13 @@ private:
   void InitSmtc();
 
   /**
+   * Publishes the current duration/position timeline to SMTC. When `seekTo`
+   * is not available the seek range is pinned to the position, so the system
+   * UI still shows progress but offers no scrubbing.
+   */
+  void PublishTimeline();
+
+  /**
    * Disables and releases the System Media Transport Controls.
    */
   void DisposeSmtc();
@@ -95,11 +102,13 @@ private:
   int64_t duration_ms_ = 0;
   int64_t position_ms_ = 0;
   bool has_seek_to_ = true;
+  bool keep_alive_ = false;
 
   std::string last_title_;
   std::string last_artist_;
   std::string last_album_;
   std::string last_artwork_str_;
+  int64_t last_duration_ms_ = 0;
 };
 
 } // namespace flutter_media_session

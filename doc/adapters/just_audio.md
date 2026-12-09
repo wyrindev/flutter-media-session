@@ -25,6 +25,7 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
   final List<StreamSubscription> _subscriptions = [];
   FlutterMediaSession? _session;
   bool _isUpdating = false;
+  bool _metadataSyncPending = false;
 
   JustAudioMediaSessionAdapter(
     this.player, {
@@ -44,7 +45,7 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
     }
 
     _subscriptions.add(player.playerStateStream.listen((_) => _syncPlaybackState()));
-    _subscriptions.add(player.positionStream.listen((_) => _syncPlaybackState()));
+    _subscriptions.add(player.positionStream.listen((_) => _syncPlaybackState(syncActions: false)));
     _subscriptions.add(player.durationStream.listen((_) {
       _syncMetadata();
       _syncPlaybackState();
@@ -74,7 +75,13 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
   }
 
   void _syncMetadata() {
-    if (_session == null || _isUpdating) return;
+    if (_session == null) return;
+    if (_isUpdating) {
+      // Coalesce changes that arrive while an update is in flight; dropping
+      // them would leave the system controls showing stale metadata.
+      _metadataSyncPending = true;
+      return;
+    }
 
     MediaMetadata metadata;
     if (metadataMapper != null) {
@@ -137,10 +144,16 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
     _isUpdating = true;
     FlutterMediaSessionPlatform.instance.updateMetadata(metadata).catchError((e) {
       debugPrint('JustAudioAdapter: Failed to update metadata: $e');
-    }).whenComplete(() => _isUpdating = false);
+    }).whenComplete(() {
+      _isUpdating = false;
+      if (_metadataSyncPending) {
+        _metadataSyncPending = false;
+        _syncMetadata();
+      }
+    });
   }
 
-  void _syncPlaybackState() {
+  void _syncPlaybackState({bool syncActions = true}) {
     if (_session == null) return;
 
     final state = player.playerState;
@@ -179,7 +192,9 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
       debugPrint('JustAudioAdapter: Failed to update playback state: $e');
     });
 
-    _syncAvailableActions();
+    // Position ticks are frequent; only re-declare the actions when
+    // something other than the position changed.
+    if (syncActions) _syncAvailableActions();
   }
 
   void _handleMediaAction(MediaAction action) async {

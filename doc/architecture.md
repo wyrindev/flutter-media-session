@@ -98,7 +98,7 @@ App Playback Stop / Teardown
   - When `setAutoHandleInterruptions(true)` is set, the service requests `AUDIOFOCUS_GAIN` via `AudioManagerCompat` upon playback and listens for `AUDIOFOCUS_LOSS` / `AUDIOFOCUS_LOSS_TRANSIENT`, dispatching `pause` or `play` actions across the event channel, marked with `reason: interruption`.
   - With `setAutoHandleInterruptions(true, pauseWhenDucked: true)` the request uses `CONTENT_TYPE_SPEECH` and `willPauseWhenDucked`, so `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` (a navigation prompt) pauses instead of being ducked; focus is kept, and `AUDIOFOCUS_GAIN` resumes.
 - **Keep-Alive**:
-  - When `setBackgroundKeepAlive(true)` is enabled, acquires a `PARTIAL_WAKE_LOCK` and a `WIFI_MODE_FULL_HIGH_PERF` Wi-Fi lock to preserve network connections during screen-off streaming (e.g. casting).
+  - When `setBackgroundKeepAlive(true)` is enabled, acquires a `PARTIAL_WAKE_LOCK` and a Wi-Fi lock (`WIFI_MODE_FULL_LOW_LATENCY` on API 29+, `WIFI_MODE_FULL_HIGH_PERF` below) to preserve network connections during screen-off streaming (e.g. casting). The locks are released on `deactivate()`.
 
 ### Apple (iOS & macOS): MediaPlayer & AVFoundation
 
@@ -136,7 +136,7 @@ App Playback Stop / Teardown
     - `org.mpris.MediaPlayer2`: Root properties (`Identity`, `DesktopEntry`, `CanQuit`, `CanRaise`).
     - `org.mpris.MediaPlayer2.Player`: Playback methods (`Play`, `Pause`, `PlayPause`, `Stop`, `Next`, `Previous`, `Seek`, `SetPosition`) and properties (`PlaybackStatus`, `Metadata`, `Position`, `Rate`, `LoopStatus`, `Shuffle`, `Volume`).
 - **App Identity**:
-  - `setAppId(appId, displayName: ...)` sets `DesktopEntry` to `<appId>` (without `.desktop`) and updates `Identity` to `displayName` (or falls back to `appId`).
+  - `setAppId(appId, displayName: ...)` sets `DesktopEntry` to `appId` as given, and updates `Identity` to `displayName` when provided. Without a `displayName`, `Identity` falls back to the process name, not to `appId`.
 - **Property Change Notifications**:
   - Emits `org.freedesktop.DBus.Properties.PropertiesChanged` signals whenever metadata, playback status, rate, loop status, or volume changes.
 - **Event Dispatch**:

@@ -33,10 +33,36 @@ static FlMethodResponse* activate(FlutterMediaSessionPlugin* self) {
   return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
 }
 
+/// Releases the screensaver/idle inhibit acquired by setBackgroundKeepAlive.
+static void release_screensaver_inhibit(FlutterMediaSessionPlugin* self) {
+  if (self->screensaver_inhibit_cookie == 0) return;
+
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GDBusConnection) connection =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
+  if (connection && !error) {
+    g_dbus_connection_call_sync(
+        connection,
+        "org.freedesktop.ScreenSaver",
+        "/org/freedesktop/ScreenSaver",
+        "org.freedesktop.ScreenSaver",
+        "UnInhibit",
+        g_variant_new("(u)", self->screensaver_inhibit_cookie),
+        nullptr,
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        nullptr,
+        nullptr);
+  }
+  self->screensaver_inhibit_cookie = 0;
+}
+
 static FlMethodResponse* deactivate(FlutterMediaSessionPlugin* self) {
   if (self->mpris_player) {
     self->mpris_player->Deactivate();
   }
+  // The keep-alive inhibit outlives the MPRIS objects otherwise.
+  release_screensaver_inhibit(self);
   return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
 }
 
@@ -133,14 +159,24 @@ static FlMethodResponse* update_playback_state(FlutterMediaSessionPlugin* self,
 
   std::string repeat_mode = "None";
   FlValue* repeat_val = fl_value_lookup_string(args, "repeatMode");
-  if (repeat_val && fl_value_get_type(repeat_val) == FL_VALUE_TYPE_STRING) {
-    std::string r = fl_value_get_string(repeat_val);
-    if (r == "one") {
-      repeat_mode = "Track";
-    } else if (r == "all") {
-      repeat_mode = "Playlist";
-    } else {
-      repeat_mode = "None";
+  if (repeat_val) {
+    const FlValueType type = fl_value_get_type(repeat_val);
+    if (type == FL_VALUE_TYPE_INT) {
+      // PlaybackState.toJson sends MediaRepeatMode.index: 1 = all, 2 = one.
+      const int64_t r = fl_value_get_int(repeat_val);
+      if (r == 2) {
+        repeat_mode = "Track";
+      } else if (r == 1) {
+        repeat_mode = "Playlist";
+      }
+    } else if (type == FL_VALUE_TYPE_STRING) {
+      // Older/alternative payloads sent the mode name.
+      std::string r = fl_value_get_string(repeat_val);
+      if (r == "one") {
+        repeat_mode = "Track";
+      } else if (r == "all") {
+        repeat_mode = "Playlist";
+      }
     }
   }
 
@@ -162,7 +198,10 @@ static FlMethodResponse* update_available_actions(FlutterMediaSessionPlugin* sel
   }
 
   std::unordered_set<std::string> actions;
-  if (args && fl_value_get_type(args) == FL_VALUE_TYPE_LIST) {
+  if (args == nullptr) {
+    // null means "all supported actions", as on the other platforms.
+    actions = {"play", "pause", "seekTo", "skipToNext", "skipToPrevious"};
+  } else if (fl_value_get_type(args) == FL_VALUE_TYPE_LIST) {
     size_t length = fl_value_get_length(args);
     for (size_t i = 0; i < length; ++i) {
       FlValue* item = fl_value_get_list_value(args, i);
@@ -297,23 +336,7 @@ static void flutter_media_session_plugin_dispose(GObject* object) {
   FlutterMediaSessionPlugin* self = FLUTTER_MEDIA_SESSION_PLUGIN(object);
 
   if (self->screensaver_inhibit_cookie != 0) {
-    g_autoptr(GError) error = nullptr;
-    g_autoptr(GDBusConnection) connection = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
-    if (connection && !error) {
-      g_dbus_connection_call_sync(
-          connection,
-          "org.freedesktop.ScreenSaver",
-          "/org/freedesktop/ScreenSaver",
-          "org.freedesktop.ScreenSaver",
-          "UnInhibit",
-          g_variant_new("(u)", self->screensaver_inhibit_cookie),
-          nullptr,
-          G_DBUS_CALL_FLAGS_NONE,
-          -1,
-          nullptr,
-          nullptr);
-    }
-    self->screensaver_inhibit_cookie = 0;
+    release_screensaver_inhibit(self);
   }
 
   self->mpris_player.reset();

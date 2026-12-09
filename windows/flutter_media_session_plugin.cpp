@@ -112,6 +112,10 @@ FlutterMediaSessionPlugin::FlutterMediaSessionPlugin(flutter::PluginRegistrarWin
 }
 
 FlutterMediaSessionPlugin::~FlutterMediaSessionPlugin() {
+    if (keep_alive_) {
+        SetThreadExecutionState(ES_CONTINUOUS);
+        keep_alive_ = false;
+    }
     DisposeSmtc();
     if (window_proc_id_ != -1 && registrar_->GetView()) {
         registrar_->UnregisterTopLevelWindowProcDelegate(static_cast<int32_t>(window_proc_id_));
@@ -123,11 +127,22 @@ FlutterMediaSessionPlugin::~FlutterMediaSessionPlugin() {
  */
 void FlutterMediaSessionPlugin::InitSmtc() {
     if (smtc_ != nullptr || !registrar_->GetView()) return;
-    
+
+    // The Flutter view may only exist now even if it did not when the plugin
+    // was registered; register the window proc lazily so WM_MEDIA_ACTION is
+    // still delivered to HandleWindowProc.
+    if (window_proc_id_ == -1) {
+        window_proc_id_ = registrar_->RegisterTopLevelWindowProcDelegate(
+            [this](HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+                return HandleWindowProc(hwnd, message, wparam, lparam);
+            });
+    }
+
     last_title_ = "";
     last_artist_ = "";
     last_album_ = "";
     last_artwork_str_ = "";
+    last_duration_ms_ = 0;
 
     try {
         HWND hwnd = registrar_->GetView()->GetNativeWindow();
@@ -245,6 +260,26 @@ void FlutterMediaSessionPlugin::DisposeSmtc() {
     }
     duration_ms_ = 0;
     position_ms_ = 0;
+    last_duration_ms_ = 0;
+}
+
+void FlutterMediaSessionPlugin::PublishTimeline() {
+    if (!smtc_ || duration_ms_ <= 0) return;
+    try {
+        const int64_t end_ms = duration_ms_;
+        const int64_t pos_ms = std::clamp<int64_t>(position_ms_, 0, end_ms);
+        winrt::Windows::Media::SystemMediaTransportControlsTimelineProperties timelineProperties;
+        timelineProperties.StartTime(winrt::Windows::Foundation::TimeSpan::zero());
+        timelineProperties.EndTime(winrt::Windows::Foundation::TimeSpan(end_ms * 10000));
+        timelineProperties.Position(winrt::Windows::Foundation::TimeSpan(pos_ms * 10000));
+        // Pin the seek range when seekTo is unavailable: progress is shown,
+        // but the system UI cannot ask for another position.
+        timelineProperties.MinSeekTime(winrt::Windows::Foundation::TimeSpan((has_seek_to_ ? 0 : pos_ms) * 10000));
+        timelineProperties.MaxSeekTime(winrt::Windows::Foundation::TimeSpan((has_seek_to_ ? end_ms : pos_ms) * 10000));
+        smtc_.UpdateTimelineProperties(timelineProperties);
+    } catch (winrt::hresult_error const& ex) {
+        OutputDebugStringW((L"SMTC TimelineProperties update error: " + ex.message() + L"\n").c_str());
+    }
 }
 
 /**
@@ -254,6 +289,9 @@ std::optional<LRESULT> FlutterMediaSessionPlugin::HandleWindowProc(HWND hwnd, UI
     if (message == WM_MEDIA_ACTION) {
         std::string actionStr = "";
         MediaActionId id = (MediaActionId)wparam;
+        // A seek request can arrive even when the seek bar is pinned (seekTo
+        // disabled); drop it rather than forwarding an action the app can't handle.
+        if (id == MediaActionId::SeekTo && !has_seek_to_) return 0;
         switch (id) {
             case MediaActionId::Play: actionStr = "play"; break;
             case MediaActionId::Pause: actionStr = "pause"; break;
@@ -293,6 +331,12 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
       InitSmtc();
       result->Success();
   } else if (method_name == "deactivate") {
+      // Release the keep-alive request this plugin may hold: ES_CONTINUOUS
+      // persists until it is cleared, even after the session is gone.
+      if (keep_alive_) {
+          SetThreadExecutionState(ES_CONTINUOUS);
+          keep_alive_ = false;
+      }
       DisposeSmtc();
       result->Success();
   } else if (method_name == "updateMetadata") {
@@ -332,11 +376,14 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
               }
           }
 
-          // Deduplicate metadata updates to prevent flickering/flashing in SMTC
+          // Deduplicate metadata updates to prevent flickering/flashing in SMTC.
+          // Duration is part of the comparison: a track change can keep the same
+          // text but change the length, which still needs a timeline update.
           bool metadata_changed = (titleStr != last_title_ ||
                                    artistStr != last_artist_ ||
                                    albumStr != last_album_ ||
-                                   artworkStr != last_artwork_str_);
+                                   artworkStr != last_artwork_str_ ||
+                                   duration_ms_ != last_duration_ms_);
           
           if (!metadata_changed) {
               result->Success();
@@ -347,6 +394,7 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
           last_artist_ = artistStr;
           last_album_ = albumStr;
           last_artwork_str_ = artworkStr;
+          last_duration_ms_ = duration_ms_;
 
           int64_t dur_ms = duration_ms_;
           int64_t pos_ms = position_ms_;
@@ -399,13 +447,15 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
 
                   updater.Update();
                   
-                  if (seek_to && dur_ms > 0) {
+                  if (dur_ms > 0) {
+                      const int64_t end_ms = dur_ms;
+                      const int64_t pos = std::clamp<int64_t>(pos_ms, 0, end_ms);
                       winrt::Windows::Media::SystemMediaTransportControlsTimelineProperties timelineProperties;
                       timelineProperties.StartTime(winrt::Windows::Foundation::TimeSpan::zero());
-                      timelineProperties.MinSeekTime(winrt::Windows::Foundation::TimeSpan::zero());
-                      timelineProperties.EndTime(winrt::Windows::Foundation::TimeSpan(dur_ms * 10000));
-                      timelineProperties.MaxSeekTime(winrt::Windows::Foundation::TimeSpan(dur_ms * 10000));
-                      timelineProperties.Position(winrt::Windows::Foundation::TimeSpan(pos_ms * 10000));
+                      timelineProperties.EndTime(winrt::Windows::Foundation::TimeSpan(end_ms * 10000));
+                      timelineProperties.Position(winrt::Windows::Foundation::TimeSpan(pos * 10000));
+                      timelineProperties.MinSeekTime(winrt::Windows::Foundation::TimeSpan((seek_to ? 0 : pos) * 10000));
+                      timelineProperties.MaxSeekTime(winrt::Windows::Foundation::TimeSpan((seek_to ? end_ms : pos) * 10000));
                       smtc.UpdateTimelineProperties(timelineProperties);
                   }
               } catch (winrt::hresult_error const& ex) {
@@ -447,21 +497,11 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                       pos_ms = *position32;
                   }
                   
-                  if (pos_ms >= 0 && duration_ms_ > 0) {
-                      try {
-                          winrt::Windows::Media::SystemMediaTransportControlsTimelineProperties timelineProperties;
-                          if (has_seek_to_) {
-                              timelineProperties.StartTime(winrt::Windows::Foundation::TimeSpan::zero());
-                              timelineProperties.MinSeekTime(winrt::Windows::Foundation::TimeSpan::zero());
-                              timelineProperties.EndTime(winrt::Windows::Foundation::TimeSpan(duration_ms_ * 10000)); // 100ns units
-                              timelineProperties.MaxSeekTime(winrt::Windows::Foundation::TimeSpan(duration_ms_ * 10000));
-                              timelineProperties.Position(winrt::Windows::Foundation::TimeSpan(pos_ms * 10000));
-                              position_ms_ = pos_ms;
-                          }
-                          smtc_.UpdateTimelineProperties(timelineProperties);
-                      } catch (winrt::hresult_error const& ex) {
-                          OutputDebugStringW((L"SMTC TimelineProperties update error: " + ex.message() + L"\n").c_str());
-                      }
+                  if (pos_ms >= 0) {
+                      // Remember the position even when no duration is known yet,
+                      // so a later timeline update starts from the right place.
+                      position_ms_ = pos_ms;
+                      PublishTimeline();
                   }
               }
 
@@ -506,7 +546,6 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
               // Check which actions are in the list
               bool hasPlay = false, hasPause = false, hasNext = false, hasPrevious = false;
               bool hasStop = false, hasFastForward = false, hasRewind = false;
-              bool hasShuffle = false, hasRepeat = false;
               has_seek_to_ = false;
               for (const auto& action : *actions) {
                   if (auto str = std::get_if<std::string>(&action)) {
@@ -518,8 +557,6 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                       else if (*str == "fastForward") hasFastForward = true;
                       else if (*str == "rewind") hasRewind = true;
                       else if (*str == "seekTo") has_seek_to_ = true;
-                      else if (*str == "shuffle") hasShuffle = true;
-                      else if (*str == "repeat") hasRepeat = true;
                   }
               }
               try {
@@ -534,11 +571,9 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                   smtc_.IsStopEnabled(hasStop);
                   smtc_.IsFastForwardEnabled(hasFastForward);
                   smtc_.IsRewindEnabled(hasRewind);
-                  
-                  if (!has_seek_to_) {
-                      winrt::Windows::Media::SystemMediaTransportControlsTimelineProperties timelineProperties;
-                      smtc_.UpdateTimelineProperties(timelineProperties);
-                  }
+
+                  // Re-publish: the seek range depends on has_seek_to_.
+                  PublishTimeline();
               } catch (winrt::hresult_error const& ex) {
                   OutputDebugStringW((L"SMTC updateAvailableActions error: " + ex.message() + L"\n").c_str());
               }
@@ -553,6 +588,7 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                   smtc_.IsStopEnabled(true);
                   smtc_.IsFastForwardEnabled(true);
                   smtc_.IsRewindEnabled(true);
+                  PublishTimeline();
               } catch (...) {}
           }
       }
@@ -666,6 +702,9 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
   } else if (method_name == "setHandlesInterruptions" || method_name == "setAutoHandleInterruptions") {
       // No-op on Windows: SMTC manages session focus implicitly.
       result->Success();
+  } else if (method_name == "setSkipIntervals") {
+      // Only the Darwin remote command center has skip intervals.
+      result->Success();
   } else if (method_name == "setBackgroundKeepAlive") {
       // Desktop processes are not suspended on minimize, so the relevant risk
       // is the system going to sleep (which would suspend an off-device cast
@@ -677,8 +716,10 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
       }
       if (enabled) {
           SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
-      } else {
+          keep_alive_ = true;
+      } else if (keep_alive_) {
           SetThreadExecutionState(ES_CONTINUOUS);
+          keep_alive_ = false;
       }
       result->Success();
   } else {

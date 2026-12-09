@@ -80,6 +80,9 @@ internal object MediaButtonRoutingCompat {
     }
 
     internal fun ensureAudioPlaybackRegistration() {
+        // Only the legacy (API <= 30) media button path needs an active audio
+        // registration; newer versions route through Media3 and the receiver.
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) return
         if (persistentSilentTrack != null) return
         try {
             val sampleRate = 8000

@@ -362,11 +362,12 @@ class FlutterMediaSessionService : MediaLibraryService() {
      * attributes change), and re-requested if focus is held.
      */
     fun onPauseWhenDuckedChanged() {
+        val hadFocus = hasAudioFocus
+        // Abandon with the old request still in place: abandonAudioFocus() uses it,
+        // so clearing it first would leak the focus request.
+        if (hadFocus) abandonAudioFocus()
         audioFocusRequest = null
-        if (hasAudioFocus) {
-            abandonAudioFocus()
-            requestAudioFocus()
-        }
+        if (hadFocus) requestAudioFocus()
         if (::player.isInitialized) player.refreshCommands()
     }
 
@@ -1322,6 +1323,12 @@ class FlutterMediaSessionService : MediaLibraryService() {
                 }
                 Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
                     FlutterMediaSessionPlugin.instance?.sendAction("skipToPrevious")
+                }
+                Player.COMMAND_SEEK_BACK -> {
+                    FlutterMediaSessionPlugin.instance?.sendAction("rewind")
+                }
+                Player.COMMAND_SEEK_FORWARD -> {
+                    FlutterMediaSessionPlugin.instance?.sendAction("fastForward")
                 }
                 else -> {
                     if (availableActions == null || availableActions?.contains("seekTo") == true) {
