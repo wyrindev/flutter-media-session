@@ -260,7 +260,24 @@ void FlutterMediaSessionPlugin::DisposeSmtc() {
     }
     duration_ms_ = 0;
     position_ms_ = 0;
+    last_position_update_tick_ = 0;
+    playback_speed_ = 1.0;
+    is_playing_ = false;
     last_duration_ms_ = 0;
+}
+
+int64_t FlutterMediaSessionPlugin::CurrentPositionMs() const {
+    if (!is_playing_ || last_position_update_tick_ == 0) {
+        return position_ms_;
+    }
+    const uint64_t now = GetTickCount64();
+    const uint64_t elapsed_ms = now >= last_position_update_tick_ ? (now - last_position_update_tick_) : 0;
+    const double rate = playback_speed_ > 0.0 ? playback_speed_ : 1.0;
+    const int64_t advanced = position_ms_ + static_cast<int64_t>(elapsed_ms * rate);
+    if (duration_ms_ > 0 && advanced > duration_ms_) {
+        return duration_ms_;
+    }
+    return advanced;
 }
 
 void FlutterMediaSessionPlugin::PublishTimeline() {
@@ -269,7 +286,7 @@ void FlutterMediaSessionPlugin::PublishTimeline() {
         winrt::Windows::Media::SystemMediaTransportControlsTimelineProperties timelineProperties;
         if (duration_ms_ > 0) {
             const int64_t end_ms = duration_ms_;
-            const int64_t pos_ms = std::clamp<int64_t>(position_ms_, 0, end_ms);
+            const int64_t pos_ms = std::clamp<int64_t>(CurrentPositionMs(), 0, end_ms);
             timelineProperties.StartTime(winrt::Windows::Foundation::TimeSpan::zero());
             timelineProperties.EndTime(winrt::Windows::Foundation::TimeSpan(end_ms * 10000));
             timelineProperties.Position(winrt::Windows::Foundation::TimeSpan(pos_ms * 10000));
@@ -464,6 +481,27 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
       if (smtc_) {
           const auto* args = std::get_if<flutter::EncodableMap>(method_call.arguments());
           if (args) {
+              int64_t current_pos_ms = CurrentPositionMs();
+              bool should_publish_timeline = false;
+
+              auto itSpeed = args->find(flutter::EncodableValue("speed"));
+              if (itSpeed != args->end() && !itSpeed->second.IsNull()) {
+                  double new_speed = playback_speed_;
+                  if (auto speed_d = std::get_if<double>(&itSpeed->second)) {
+                      new_speed = *speed_d;
+                  } else if (auto speed_i64 = std::get_if<int64_t>(&itSpeed->second)) {
+                      new_speed = static_cast<double>(*speed_i64);
+                  } else if (auto speed_i32 = std::get_if<int32_t>(&itSpeed->second)) {
+                      new_speed = static_cast<double>(*speed_i32);
+                  }
+                  if (new_speed > 0.0) {
+                      playback_speed_ = new_speed;
+                      try {
+                          smtc_.PlaybackRate(playback_speed_);
+                      } catch (...) {}
+                  }
+              }
+
               auto itStatus = args->find(flutter::EncodableValue("status"));
               if (itStatus != args->end() && !itStatus->second.IsNull()) {
                   if (auto status = std::get_if<std::string>(&itStatus->second)) {
@@ -473,6 +511,12 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                       else if (*status == "buffering") smtcStatus = MediaPlaybackStatus::Changing;
                       else if (*status == "idle" || *status == "ended" || *status == "error") smtcStatus = MediaPlaybackStatus::Stopped;
                       
+                      const bool now_playing = (*status == "playing");
+                      if (now_playing != is_playing_) {
+                          is_playing_ = now_playing;
+                          should_publish_timeline = true;
+                      }
+
                       try {
                           smtc_.PlaybackStatus(smtcStatus);
                       } catch (winrt::hresult_error const& ex) {
@@ -493,9 +537,15 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                   if (pos_ms >= 0) {
                       // Remember the position even when no duration is known yet,
                       // so a later timeline update starts from the right place.
-                      position_ms_ = pos_ms;
-                      PublishTimeline();
+                      current_pos_ms = pos_ms;
+                      should_publish_timeline = true;
                   }
+              }
+
+              position_ms_ = current_pos_ms;
+              last_position_update_tick_ = GetTickCount64();
+              if (should_publish_timeline) {
+                  PublishTimeline();
               }
 
               auto itRepeat = args->find(flutter::EncodableValue("repeatMode"));

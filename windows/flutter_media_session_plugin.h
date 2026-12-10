@@ -88,6 +88,12 @@ private:
   void InitSmtc();
 
   /**
+   * Estimates the current playback position by interpolating elapsed wall-clock
+   * time since the last `updatePlaybackState` call while playing.
+   */
+  int64_t CurrentPositionMs() const;
+
+  /**
    * Publishes the current duration/position timeline to SMTC. When `seekTo`
    * is not available the seek range is pinned to the position, so the system
    * UI still shows progress but offers no scrubbing.
@@ -101,6 +107,9 @@ private:
 
   int64_t duration_ms_ = 0;
   int64_t position_ms_ = 0;
+  uint64_t last_position_update_tick_ = 0;
+  double playback_speed_ = 1.0;
+  bool is_playing_ = false;
   bool has_seek_to_ = true;
   bool keep_alive_ = false;
 
