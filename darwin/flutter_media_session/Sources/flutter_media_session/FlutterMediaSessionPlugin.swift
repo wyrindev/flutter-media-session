@@ -112,6 +112,14 @@ public class FlutterMediaSessionPlugin: NSObject, FlutterPlugin {
             manager?.setBackgroundKeepAlive(enabled)
             result(nil)
 
+        case "setAutoHandleInterruptions", "setHandlesInterruptions":
+            // Audio focus is Android-only; nothing to do on iOS or macOS.
+            result(nil)
+
+        case "setAppId", "setWindowsAppUserModelId":
+            // App identity is Windows (AUMID) and Linux (MPRIS) only.
+            result(nil)
+
         default:
             result(FlutterMethodNotImplemented)
         }

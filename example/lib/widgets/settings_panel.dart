@@ -166,7 +166,7 @@ class SettingsPanel extends StatelessWidget {
                             : null,
                       ),
                     ],
-                    if (!kIsWeb && !Platform.isIOS) ...[
+                    if (kIsWeb || !Platform.isIOS) ...[
                       if (kIsWeb || !Platform.isAndroid) ...[
                         const SizedBox(height: 16),
                         const Divider(),
@@ -174,8 +174,9 @@ class SettingsPanel extends StatelessWidget {
                       ],
                       SwitchListTile(
                         title: const Text("Background Keep-Alive"),
-                        subtitle: const Text(
-                            "Keep device awake during off-device playback (such as casting)"),
+                        subtitle: Text(kIsWeb
+                            ? "Request a Screen Wake Lock while this tab is visible"
+                            : "Keep device awake during off-device playback (such as casting)"),
                         value: backgroundKeepAlive,
                         onChanged: onBackgroundKeepAliveChanged,
                       ),

@@ -16,7 +16,7 @@ Handle lock screen controls, headset/keyboard media buttons (play, pause, next, 
 
 ## Features
 
-- **Cross-platform OS integration** — Android media notifications (Media3), iOS/macOS Lock Screen & Now Playing, Windows SMTC volume flyout, and Web MediaSession API, all from a single Dart API.
+- **Cross-platform OS integration** — Android media notifications (Media3), iOS/macOS Lock Screen & Now Playing, Windows SMTC volume flyout, Linux MPRIS, and Web MediaSession API, all from a single Dart API.
 - **Adapter pattern** — drop in a ready-made adapter for `just_audio` or `media_kit` and metadata / playback state sync is handled automatically.
 - **Configurable action slots** — control which transport buttons appear in Android notifications via `ActionSlotLayout`, including custom actions with your own icons.
 - **Remote command routing** — receive play, pause, seek, skip, shuffle, and repeat commands from lock screens, headsets, and system media hubs through a unified callback interface.

@@ -178,7 +178,7 @@ class FlutterMediaSession {
   /// you should **omit** [displayName] to avoid creating duplicate shortcuts.
   ///
   /// This method is only effective on Windows.
-  @Deprecated('Use setAppId instead. Deprecated starting in v4.0.0-pre.1.')
+  @Deprecated('Use setAppId instead. It will be removed in v4.0.0.')
   Future<void> setWindowsAppUserModelId(String id,
       {String? displayName, String? iconPath}) {
     return setAppId(id, displayName: displayName, iconPath: iconPath);

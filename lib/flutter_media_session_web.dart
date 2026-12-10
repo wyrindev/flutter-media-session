@@ -55,10 +55,22 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
     try {
       final session = web.window.navigator.mediaSession;
       session.playbackState = 'none';
+      session.metadata = null;
       _currentDuration = null;
+      try {
+        session.setPositionState();
+      } catch (_) {}
+      // Drop the handlers registered by [activate]/[updateAvailableActions], so
+      // system controls stop dispatching actions to a deactivated session.
+      for (final actionName in _webActionMap.keys) {
+        try {
+          session.setActionHandler(actionName, null);
+        } catch (_) {}
+      }
     } catch (e) {
       // Silently fail if MediaSession is not supported.
     }
+    await setBackgroundKeepAlive(false);
   }
 
   /// Updates the media metadata displayed by the browser.
@@ -69,24 +81,43 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
 
       _currentDuration = metadata.duration;
 
+      final artworkUri = metadata.artworkUri;
+      final artwork =
+          artworkUri == null ? <web.MediaImage>[] : [_image(artworkUri)];
+
       final webMetadata = web.MediaMetadata(web.MediaMetadataInit(
         title: metadata.title ?? '',
         artist: metadata.artist ?? '',
         album: metadata.album ?? '',
-        artwork: metadata.artworkUri != null
-            ? [
-                web.MediaImage(
-                    src: metadata.artworkUri!,
-                    sizes: '512x512',
-                    type: 'image/png')
-              ].toJS
-            : <web.MediaImage>[].toJS,
+        artwork: artwork.toJS,
       ));
 
       session.metadata = webMetadata;
     } catch (e) {
       // Metadata updates are best-effort.
     }
+  }
+
+  /// An artwork image for [uri], with its MIME type when the file extension
+  /// tells it (the browser sniffs it otherwise). Sizes are left out: the
+  /// actual dimensions are unknown here, and a wrong value makes browsers skip
+  /// the image.
+  static web.MediaImage _image(String uri) {
+    final type = _imageType(uri);
+    return type == null
+        ? web.MediaImage(src: uri)
+        : web.MediaImage(src: uri, type: type);
+  }
+
+  /// The MIME type of an artwork URI, from its file extension when it has one.
+  static String? _imageType(String uri) {
+    final path = (Uri.tryParse(uri)?.path ?? uri).toLowerCase();
+    if (path.endsWith('.jpg') || path.endsWith('.jpeg')) return 'image/jpeg';
+    if (path.endsWith('.png')) return 'image/png';
+    if (path.endsWith('.webp')) return 'image/webp';
+    if (path.endsWith('.gif')) return 'image/gif';
+    if (path.endsWith('.svg')) return 'image/svg+xml';
+    return null;
   }
 
   /// Updates the playback state and media position in the browser's media session.
@@ -114,11 +145,20 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
       final double durationSec = _currentDuration != null
           ? _currentDuration!.inMilliseconds / 1000.0
           : 0.0;
+      if (durationSec <= 0) {
+        session.setPositionState();
+        return;
+      }
+      // setPositionState throws when position > duration or playbackRate == 0.
+      final double positionSec = (state.position.inMilliseconds / 1000.0)
+          .clamp(0.0, durationSec)
+          .toDouble();
+      final double playbackRate = state.speed > 0 ? state.speed : 1.0;
 
       session.setPositionState(web.MediaPositionState(
         duration: durationSec,
-        playbackRate: state.speed,
-        position: state.position.inMilliseconds / 1000.0,
+        playbackRate: playbackRate,
+        position: positionSec,
       ));
     } catch (e) {
       // setPositionState is not supported in all browsers yet.
@@ -184,6 +224,12 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
   Future<void> setAutoHandleInterruptions(bool enabled) async {
     // No-op on web: browsers don't expose audio-focus-style interruption
     // events, and the page is typically the only audio source.
+  }
+
+  @override
+  Future<void> setAppId(String id,
+      {String? displayName, String? iconPath}) async {
+    // No app identity concept in the browser media session.
   }
 
   JSObject? _wakeLockSentinel;

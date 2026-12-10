@@ -88,18 +88,36 @@ private:
   void InitSmtc();
 
   /**
+   * Estimates the current playback position by interpolating elapsed wall-clock
+   * time since the last `updatePlaybackState` call while playing.
+   */
+  int64_t CurrentPositionMs() const;
+
+  /**
+   * Publishes the current duration/position timeline to SMTC. When `seekTo`
+   * is not available the seek range is pinned to the position, so the system
+   * UI still shows progress but offers no scrubbing.
+   */
+  void PublishTimeline();
+
+  /**
    * Disables and releases the System Media Transport Controls.
    */
   void DisposeSmtc();
 
   int64_t duration_ms_ = 0;
   int64_t position_ms_ = 0;
+  uint64_t last_position_update_tick_ = 0;
+  double playback_speed_ = 1.0;
+  bool is_playing_ = false;
   bool has_seek_to_ = true;
+  bool keep_alive_ = false;
 
   std::string last_title_;
   std::string last_artist_;
   std::string last_album_;
   std::string last_artwork_str_;
+  int64_t last_duration_ms_ = 0;
 };
 
 } // namespace flutter_media_session

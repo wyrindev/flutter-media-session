@@ -41,10 +41,10 @@ const char* kMprisIntrospectionXml =
     "    </signal>"
     "    <property name='PlaybackStatus' type='s' access='read'/>"
     "    <property name='LoopStatus' type='s' access='readwrite'/>"
-    "    <property name='Rate' type='d' access='readwrite'/>"
+    "    <property name='Rate' type='d' access='read'/>"
     "    <property name='Shuffle' type='b' access='readwrite'/>"
     "    <property name='Metadata' type='a{sv}' access='read'/>"
-    "    <property name='Volume' type='d' access='readwrite'/>"
+    "    <property name='Volume' type='d' access='read'/>"
     "    <property name='Position' type='x' access='read'/>"
     "    <property name='MinimumRate' type='d' access='read'/>"
     "    <property name='MaximumRate' type='d' access='read'/>"
@@ -421,8 +421,10 @@ GVariant* MprisPlayer::HandleGetProperty(GDBusConnection* connection,
       return self->metadata_ ? g_variant_ref(self->metadata_) : g_variant_new_array(G_VARIANT_TYPE("{sv}"), nullptr, 0);
     }
     if (g_strcmp0(property_name, "Volume") == 0) return g_variant_new_double(1.0);
-    if (g_strcmp0(property_name, "MinimumRate") == 0) return g_variant_new_double(1.0);
-    if (g_strcmp0(property_name, "MaximumRate") == 0) return g_variant_new_double(1.0);
+    // Rate mirrors the player's speed, so the range must contain it (MPRIS
+    // requires MinimumRate <= Rate <= MaximumRate).
+    if (g_strcmp0(property_name, "MinimumRate") == 0) return g_variant_new_double(0.0);
+    if (g_strcmp0(property_name, "MaximumRate") == 0) return g_variant_new_double(16.0);
     if (g_strcmp0(property_name, "CanControl") == 0) return g_variant_new_boolean(self->can_control_);
     if (g_strcmp0(property_name, "CanPlay") == 0) return g_variant_new_boolean(self->can_play_);
     if (g_strcmp0(property_name, "CanPause") == 0) return g_variant_new_boolean(self->can_pause_);

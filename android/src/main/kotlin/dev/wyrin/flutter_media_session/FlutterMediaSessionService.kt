@@ -352,24 +352,25 @@ class FlutterMediaSessionService : MediaLibraryService() {
     }
 
     /**
+     * The app switched pausing instead of ducking on or off: the focus request is built again (its
+     * attributes change), and re-requested if focus is held.
+     */
+    fun onPauseWhenDuckedChanged() {
+        val hadFocus = hasAudioFocus
+        // Abandon with the old request still in place: abandonAudioFocus() uses it,
+        // so clearing it first would leak any active or transiently-lost focus request.
+        abandonAudioFocus()
+        audioFocusRequest = null
+        if (hadFocus) requestAudioFocus()
+        if (::player.isInitialized) player.refreshCommands()
+    }
+
+    /**
      * Called by the plugin when the user toggles `setAutoHandleInterruptions`.
      * If turning off, drops any focus we currently hold so other audio
      * plugins (audioplayers, just_audio) can take it back without
      * fighting us.
      */
-    /**
-     * The app switched pausing instead of ducking on or off: the focus request is built again (its
-     * attributes change), and re-requested if focus is held.
-     */
-    fun onPauseWhenDuckedChanged() {
-        audioFocusRequest = null
-        if (hasAudioFocus) {
-            abandonAudioFocus()
-            requestAudioFocus()
-        }
-        if (::player.isInitialized) player.refreshCommands()
-    }
-
     fun onHandlesInterruptionsChanged(enabled: Boolean) {
         if (!enabled) {
             abandonAudioFocus()
@@ -1322,6 +1323,12 @@ class FlutterMediaSessionService : MediaLibraryService() {
                 }
                 Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
                     FlutterMediaSessionPlugin.instance?.sendAction("skipToPrevious")
+                }
+                Player.COMMAND_SEEK_BACK -> {
+                    FlutterMediaSessionPlugin.instance?.sendAction("rewind")
+                }
+                Player.COMMAND_SEEK_FORWARD -> {
+                    FlutterMediaSessionPlugin.instance?.sendAction("fastForward")
                 }
                 else -> {
                     if (availableActions == null || availableActions?.contains("seekTo") == true) {
