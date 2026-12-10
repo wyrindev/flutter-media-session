@@ -7,10 +7,11 @@ import android.util.Log
 import androidx.media3.session.MediaSession
 
 /**
- * Compatibility handler for media button routing on Android 11 (API <= 30) and older versions.
+ * Media button routing and audio playback UID registration helper.
  *
- * Configures legacy session flags, registers an initial silent AudioTrack for system audio policy
- * tracking, and intercepts media button events before they reach Media3's legacy stub.
+ * Registers a brief silent AudioTrack across Android versions so system audio policy tracks
+ * the app's UID for hardware/Bluetooth media button routing, and configures legacy SessionCompat
+ * flags and key interception on Android 11 (API <= 30) and older versions.
  */
 internal object MediaButtonRoutingCompat {
 
@@ -80,9 +81,6 @@ internal object MediaButtonRoutingCompat {
     }
 
     internal fun ensureAudioPlaybackRegistration() {
-        // Only the legacy (API <= 30) media button path needs an active audio
-        // registration; newer versions route through Media3 and the receiver.
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) return
         if (persistentSilentTrack != null) return
         try {
             val sampleRate = 8000

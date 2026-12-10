@@ -120,17 +120,21 @@ void main() {
       calls.add(methodCall);
       return null;
     });
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    await platform.setAppId('com.example.app');
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    await platform.setAppId('com.example.app');
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    await platform.setAppId('com.example.app');
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    await platform.setAppId('com.example.app', displayName: 'Example');
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    await platform.setAppId('com.example.app');
-    expect(calls.map((c) => c.method), ['setAppId', 'setAppId']);
+    try {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await platform.setAppId('com.example.app');
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await platform.setAppId('com.example.app');
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      await platform.setAppId('com.example.app');
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await platform.setAppId('com.example.app', displayName: 'Example');
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await platform.setAppId('com.example.app');
+      expect(calls.map((c) => c.method), ['setAppId', 'setAppId']);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   group('onMediaAction', () {

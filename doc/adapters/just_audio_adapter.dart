@@ -40,8 +40,8 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
       _syncPlaybackState();
     }));
     _subscriptions.add(player.speedStream.listen((_) => _syncPlaybackState()));
-    _subscriptions
-        .add(player.bufferedPositionStream.listen((_) => _syncPlaybackState()));
+    _subscriptions.add(player.bufferedPositionStream
+        .listen((_) => _syncPlaybackState(syncActions: false)));
     _subscriptions
         .add(player.sequenceStateStream.listen((_) => _syncMetadata()));
     _subscriptions.add(FlutterMediaSessionPlatform.instance.onMediaAction

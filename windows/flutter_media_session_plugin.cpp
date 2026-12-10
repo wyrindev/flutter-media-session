@@ -264,19 +264,25 @@ void FlutterMediaSessionPlugin::DisposeSmtc() {
 }
 
 void FlutterMediaSessionPlugin::PublishTimeline() {
-    if (!smtc_ || duration_ms_ <= 0) return;
+    if (!smtc_) return;
     try {
-        const int64_t end_ms = duration_ms_;
-        const int64_t pos_ms = std::clamp<int64_t>(position_ms_, 0, end_ms);
         winrt::Windows::Media::SystemMediaTransportControlsTimelineProperties timelineProperties;
-        timelineProperties.StartTime(winrt::Windows::Foundation::TimeSpan::zero());
-        timelineProperties.EndTime(winrt::Windows::Foundation::TimeSpan(end_ms * 10000));
-        timelineProperties.Position(winrt::Windows::Foundation::TimeSpan(pos_ms * 10000));
-        // Pin the seek range when seekTo is unavailable: progress is shown,
-        // but the system UI cannot ask for another position.
-        timelineProperties.MinSeekTime(winrt::Windows::Foundation::TimeSpan((has_seek_to_ ? 0 : pos_ms) * 10000));
-        timelineProperties.MaxSeekTime(winrt::Windows::Foundation::TimeSpan((has_seek_to_ ? end_ms : pos_ms) * 10000));
-        smtc_.UpdateTimelineProperties(timelineProperties);
+        if (duration_ms_ > 0) {
+            const int64_t end_ms = duration_ms_;
+            const int64_t pos_ms = std::clamp<int64_t>(position_ms_, 0, end_ms);
+            timelineProperties.StartTime(winrt::Windows::Foundation::TimeSpan::zero());
+            timelineProperties.EndTime(winrt::Windows::Foundation::TimeSpan(end_ms * 10000));
+            timelineProperties.Position(winrt::Windows::Foundation::TimeSpan(pos_ms * 10000));
+            // Pin the seek range when seekTo is unavailable: progress is shown,
+            // but the system UI cannot ask for another position.
+            timelineProperties.MinSeekTime(winrt::Windows::Foundation::TimeSpan((has_seek_to_ ? 0 : pos_ms) * 10000));
+            timelineProperties.MaxSeekTime(winrt::Windows::Foundation::TimeSpan((has_seek_to_ ? end_ms : pos_ms) * 10000));
+            smtc_.UpdateTimelineProperties(timelineProperties);
+        } else if (last_duration_ms_ > 0) {
+            // Clear a previously published timeline when switching to an item
+            // with unknown or zero duration (e.g. a live stream).
+            smtc_.UpdateTimelineProperties(timelineProperties);
+        }
     } catch (winrt::hresult_error const& ex) {
         OutputDebugStringW((L"SMTC TimelineProperties update error: " + ex.message() + L"\n").c_str());
     }
@@ -366,39 +372,41 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                   if (auto artwork = std::get_if<std::string>(&itArtwork->second)) { artworkStr = *artwork; hasArtwork = true; }
               }
               
+              int64_t new_duration_ms = 0;
               auto itDuration = args->find(flutter::EncodableValue("durationMs"));
               if (itDuration != args->end() && !itDuration->second.IsNull()) {
                   if (auto duration64 = std::get_if<int64_t>(&itDuration->second)) {
-                      duration_ms_ = *duration64;
+                      new_duration_ms = *duration64;
                   } else if (auto duration32 = std::get_if<int32_t>(&itDuration->second)) {
-                      duration_ms_ = *duration32;
+                      new_duration_ms = *duration32;
                   }
               }
+              duration_ms_ = new_duration_ms;
           }
 
-          // Deduplicate metadata updates to prevent flickering/flashing in SMTC.
-          // Duration is part of the comparison: a track change can keep the same
-          // text but change the length, which still needs a timeline update.
-          bool metadata_changed = (titleStr != last_title_ ||
-                                   artistStr != last_artist_ ||
-                                   albumStr != last_album_ ||
-                                   artworkStr != last_artwork_str_ ||
-                                   duration_ms_ != last_duration_ms_);
-          
-          if (!metadata_changed) {
+          // Deduplicate DisplayUpdater calls separately from timeline updates:
+          // redundant DisplayUpdater updates cause the Windows volume flyout to
+          // flicker when only durationMs resolves after a track change.
+          bool display_changed = (titleStr != last_title_ ||
+                                  artistStr != last_artist_ ||
+                                  albumStr != last_album_ ||
+                                  artworkStr != last_artwork_str_);
+          bool duration_changed = (duration_ms_ != last_duration_ms_);
+
+          if (display_changed || duration_changed) {
+              PublishTimeline();
+              last_duration_ms_ = duration_ms_;
+          }
+
+          if (!display_changed) {
               result->Success();
               return;
           }
-          
+
           last_title_ = titleStr;
           last_artist_ = artistStr;
           last_album_ = albumStr;
           last_artwork_str_ = artworkStr;
-          last_duration_ms_ = duration_ms_;
-
-          int64_t dur_ms = duration_ms_;
-          int64_t pos_ms = position_ms_;
-          bool seek_to = has_seek_to_;
 
           auto update_task = [](
               winrt::Windows::Media::SystemMediaTransportControls smtc,
@@ -409,10 +417,7 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
               std::string albumStr,
               bool hasAlbum,
               std::string artworkStr,
-              bool hasArtwork,
-              int64_t dur_ms,
-              int64_t pos_ms,
-              bool seek_to) -> winrt::fire_and_forget {
+              bool hasArtwork) -> winrt::fire_and_forget {
               try {
                   auto updater = smtc.DisplayUpdater();
                   updater.Type(MediaPlaybackType::Music);
@@ -446,25 +451,13 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                   }
 
                   updater.Update();
-                  
-                  if (dur_ms > 0) {
-                      const int64_t end_ms = dur_ms;
-                      const int64_t pos = std::clamp<int64_t>(pos_ms, 0, end_ms);
-                      winrt::Windows::Media::SystemMediaTransportControlsTimelineProperties timelineProperties;
-                      timelineProperties.StartTime(winrt::Windows::Foundation::TimeSpan::zero());
-                      timelineProperties.EndTime(winrt::Windows::Foundation::TimeSpan(end_ms * 10000));
-                      timelineProperties.Position(winrt::Windows::Foundation::TimeSpan(pos * 10000));
-                      timelineProperties.MinSeekTime(winrt::Windows::Foundation::TimeSpan((seek_to ? 0 : pos) * 10000));
-                      timelineProperties.MaxSeekTime(winrt::Windows::Foundation::TimeSpan((seek_to ? end_ms : pos) * 10000));
-                      smtc.UpdateTimelineProperties(timelineProperties);
-                  }
               } catch (winrt::hresult_error const& ex) {
                   OutputDebugStringW((L"SMTC Metadata Update error: " + ex.message() + L"\n").c_str());
               } catch (...) {
                   OutputDebugStringA("Failed to update SMTC metadata.\n");
               }
           };
-          update_task(smtc_, titleStr, hasTitle, artistStr, hasArtist, albumStr, hasAlbum, artworkStr, hasArtwork, dur_ms, pos_ms, seek_to);
+          update_task(smtc_, titleStr, hasTitle, artistStr, hasArtist, albumStr, hasAlbum, artworkStr, hasArtwork);
       }
       result->Success();
   } else if (method_name == "updatePlaybackState") {

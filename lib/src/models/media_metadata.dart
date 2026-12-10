@@ -39,16 +39,20 @@ class MediaMetadata {
 
   /// Creates a [MediaMetadata] instance from a JSON map.
   ///
-  /// Missing fields are left null instead of throwing.
+  /// Missing or malformed fields are left null instead of throwing.
   factory MediaMetadata.fromJson(Map<String, dynamic> json) {
+    final title = json['title'];
+    final artist = json['artist'];
+    final album = json['album'];
+    final artworkUri = json['artworkUri'];
+    final durationMs = json['durationMs'];
     return MediaMetadata(
-      title: json['title'] as String?,
-      artist: json['artist'] as String?,
-      album: json['album'] as String?,
-      artworkUri: json['artworkUri'] as String?,
-      duration: json['durationMs'] is num
-          ? Duration(milliseconds: (json['durationMs'] as num).toInt())
-          : null,
+      title: title is String ? title : null,
+      artist: artist is String ? artist : null,
+      album: album is String ? album : null,
+      artworkUri: artworkUri is String ? artworkUri : null,
+      duration:
+          durationMs is num ? Duration(milliseconds: durationMs.toInt()) : null,
     );
   }
 }

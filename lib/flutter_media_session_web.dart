@@ -55,7 +55,11 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
     try {
       final session = web.window.navigator.mediaSession;
       session.playbackState = 'none';
+      session.metadata = null;
       _currentDuration = null;
+      try {
+        session.setPositionState();
+      } catch (_) {}
       // Drop the handlers registered by [activate]/[updateAvailableActions], so
       // system controls stop dispatching actions to a deactivated session.
       for (final actionName in _webActionMap.keys) {
@@ -141,15 +145,19 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
       final double durationSec = _currentDuration != null
           ? _currentDuration!.inMilliseconds / 1000.0
           : 0.0;
-      if (durationSec <= 0) return;
-      // setPositionState throws when position > duration; clamp instead.
+      if (durationSec <= 0) {
+        session.setPositionState();
+        return;
+      }
+      // setPositionState throws when position > duration or playbackRate == 0.
       final double positionSec = (state.position.inMilliseconds / 1000.0)
           .clamp(0.0, durationSec)
           .toDouble();
+      final double playbackRate = state.speed > 0 ? state.speed : 1.0;
 
       session.setPositionState(web.MediaPositionState(
         duration: durationSec,
-        playbackRate: state.speed,
+        playbackRate: playbackRate,
         position: positionSec,
       ));
     } catch (e) {

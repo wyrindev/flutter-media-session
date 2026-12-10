@@ -80,23 +80,28 @@ class PlaybackState {
   /// map from an older or partial platform implementation still parses.
   factory PlaybackState.fromJson(Map<String, dynamic> json) {
     final statusName = json['status'];
+    final positionMs = json['positionMs'];
+    final speed = json['speed'];
+    final bufferedPositionMs = json['bufferedPositionMs'];
     final repeatIndex = json['repeatMode'];
+    final shuffle = json['shuffleModeEnabled'];
     return PlaybackState(
       status: PlaybackStatus.values.firstWhere(
         (status) => status.name == statusName,
         orElse: () => PlaybackStatus.idle,
       ),
       position:
-          Duration(milliseconds: (json['positionMs'] as num?)?.toInt() ?? 0),
-      speed: (json['speed'] as num?)?.toDouble() ?? 1.0,
+          Duration(milliseconds: positionMs is num ? positionMs.toInt() : 0),
+      speed: speed is num ? speed.toDouble() : 1.0,
       bufferedPosition: Duration(
-          milliseconds: (json['bufferedPositionMs'] as num?)?.toInt() ?? 0),
+          milliseconds:
+              bufferedPositionMs is num ? bufferedPositionMs.toInt() : 0),
       repeatMode: repeatIndex is int &&
               repeatIndex >= 0 &&
               repeatIndex < MediaRepeatMode.values.length
           ? MediaRepeatMode.values[repeatIndex]
           : MediaRepeatMode.none,
-      shuffleModeEnabled: json['shuffleModeEnabled'] as bool? ?? false,
+      shuffleModeEnabled: shuffle is bool ? shuffle : false,
     );
   }
 }

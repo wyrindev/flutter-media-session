@@ -56,7 +56,7 @@ When changing shared behavior, check both the core contract and every affected p
 
 ### Event channel subscription sharing
 
-- `MethodChannelFlutterMediaSession.onMediaAction` caches one `EventChannel` subscription and exposes it as a broadcast stream. Android, Darwin, Windows and Linux platform handlers hold a single event sink, so a second native subscription would replace the first listener's sink and starve it.
+- `MethodChannelFlutterMediaSession.onMediaAction` caches one `EventChannel` subscription and exposes it as a broadcast stream. Flutter's `EventChannel.receiveBroadcastStream()` overwrites a single `BinaryMessenger` message-handler slot per channel name, and platform handlers hold a single event sink, so a second native subscription would starve the first listener across Android, Darwin, Windows and Linux.
 - Do not create a new `receiveBroadcastStream()` subscription per getter call, and keep platform stream handlers tolerant of a single sink.
 
 ### App identity opt-in
@@ -123,18 +123,17 @@ When changing shared behavior, check both the core contract and every affected p
   - `android:foregroundServiceType="mediaPlayback"`
 - Otherwise Android 14+ can throw `SecurityException`.
 
-### Hardware media buttons on Android <= 11
+### Hardware media buttons and UID registration
 
-`MediaButtonRoutingCompat` requires all of the following for API <= 30:
+- `MediaButtonRoutingCompat.ensureAudioPlaybackRegistration()` plays and pauses a silent `AudioTrack` once across **all** Android versions (including API 31+ / One UI) so Android audio policy registers the UID as an active media player for Bluetooth and hardware media button routing. Do not gate it to API <= 30.
+- Additionally, for API <= 30 (`setupLegacyRouting` / `teardownLegacyRouting`), `MediaButtonRoutingCompat` requires:
+  1. Reflection through `mImpl` -> `mSessionFwk` -> `mCallback` `Handler` to intercept `Intent.EXTRA_KEY_EVENT`.
+  2. Keeping the required Media3 / support classes in `android/consumer-rules.pro`:
+     - `androidx.media3.session.**`
+     - `android.support.v4.media.session.**`
+  3. During teardown, explicitly clearing `mSessionFwk.isActive = false` and calling `setMediaButtonReceiver(null)` so other apps can reclaim media buttons.
 
-1. Play and pause a silent `AudioTrack` once through `ensureAudioPlaybackRegistration()`, so Android audio policy registers the UID as an active media player.
-2. Use reflection through `mImpl` -> `mSessionFwk` -> `mCallback` `Handler` to intercept `Intent.EXTRA_KEY_EVENT`.
-3. Keep the required Media3 / support classes in `android/consumer-rules.pro`:
-   - `androidx.media3.session.**`
-   - `android.support.v4.media.session.**`
-4. During teardown, explicitly clear `mSessionFwk.isActive = false` and call `setMediaButtonReceiver(null)` so other apps can reclaim media buttons.
-
-Do not remove any of these steps independently without validating the legacy hardware-button path.
+Do not remove any of these steps independently without validating both API 31+ Bluetooth routing and the legacy hardware-button path.
 
 ### Foreground key interception
 
@@ -204,8 +203,8 @@ Do not remove any of these steps independently without validating the legacy har
 
 ### Metadata deduplication
 
-- Cache `last_title_`, `last_artist_`, `last_album_`, and `last_artwork_str_`.
-- Skip identical `DisplayUpdater` updates; redundant updates can make the Windows volume flyout flicker.
+- Cache `last_title_`, `last_artist_`, `last_album_`, and `last_artwork_str_` separately from timeline duration (`last_duration_ms_`).
+- Skip identical `DisplayUpdater` updates (even when `durationMs` changes); redundant `DisplayUpdater` updates can make the Windows volume flyout flicker.
 
 ### App identity
 
@@ -230,7 +229,7 @@ Do not remove any of these steps independently without validating the legacy har
 ### Keep-alive
 
 - Uses `org.freedesktop.ScreenSaver` `Inhibit` / `UnInhibit`.
-- The inhibition cookie must be released during plugin `dispose`.
+- The inhibition cookie must be released on `deactivate()` and during plugin `dispose`.
 
 ## 8. Web
 
@@ -242,9 +241,9 @@ Do not remove any of these steps independently without validating the legacy har
 
 ### Seek-bar position state
 
-- `setPositionState()` uses the duration cached by the most recent `updateMetadata()`.
-- If no duration is cached, it uses `0.0`.
-- Browsers generally require a non-zero duration to render a seek bar.
+- `setPositionState()` uses the duration cached by the most recent `updateMetadata()`, clamping `position` into `[0, duration]` and ensuring a positive `playbackRate`.
+- When no positive duration is cached (or on `deactivate()`), clear position state via `setPositionState()` without arguments so stale seek bars do not persist.
+- Browsers require a positive duration to render a seek bar.
 
 ### Wake Lock limitation
 

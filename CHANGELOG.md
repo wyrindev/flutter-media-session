@@ -2,22 +2,21 @@
 
 ### Bug Fixes
 
-  * **Core**: `setAppId` is now a no-op on platforms without app identity support (Android, iOS, macOS, Web) instead of throwing, matching its documentation.
-  * **Core**: `onMediaAction` subscriptions now share one native event channel subscription, so an adapter and an app listener (or several adapters) all receive actions on Android, iOS, macOS, and Windows.
-  * **Core**: `PlaybackState.fromJson` and `MediaMetadata.fromJson` no longer throw on missing or malformed fields.
-  * **Core**: Corrected the `setWindowsAppUserModelId` deprecation message to match the changelog (deprecated since 3.2.0, removed in 4.0.0).
-  * **Android**: Fixed an audio focus leak when toggling `pauseWhenDucked` while focus was held.
-  * **Android**: Notification rewind/fast-forward buttons now dispatch `MediaAction.rewind` / `MediaAction.fastForward` instead of `seekTo`.
-  * **Android**: The legacy silent `AudioTrack` used for media button registration is only created on API 30 and below, where it is needed.
-  * **Darwin**: `activate()` is idempotent; repeated calls no longer duplicate remote command targets or route change observers.
-  * **Darwin**: `setAutoHandleInterruptions` is a no-op instead of a `MissingPluginException`.
-  * **Windows**: Timeline and position updates are kept in sync, and seeking is properly disabled when `seekTo` is not available. Duration-only metadata changes are no longer dropped by deduplication.
-  * **Windows**: Background keep-alive is released on `deactivate()`.
-  * **Linux**: `repeatMode` is parsed from the integer payload, so MPRIS `LoopStatus` follows the player.
-  * **Linux**: `updateAvailableActions(null)` enables all supported actions as documented.
-  * **Linux**: Background keep-alive (screen saver inhibit) is released on `deactivate()`.
-  * **Linux**: MPRIS `Rate` and `Volume` are declared read-only (they were never settable) and the rate range contains the reported rate.
-  * **Web**: `deactivate()` removes the media session action handlers and releases the screen wake lock. Position state is clamped and skipped without a duration, and artwork MIME types are derived from the URI.
+* **Core**: `setAppId` is now a no-op on platforms without app identity support (Android, iOS, macOS, Web) instead of throwing, matching its documentation.
+* **Core**: `onMediaAction` subscriptions now share one native event channel subscription, so an adapter and an app listener (or several adapters) all receive actions on Android, iOS, macOS, Windows, and Linux.
+* **Core**: `PlaybackState.fromJson` and `MediaMetadata.fromJson` no longer throw on missing or malformed fields.
+* **Core**: Corrected the `setWindowsAppUserModelId` deprecation message to match the changelog (deprecated since 3.2.0, removed in 4.0.0).
+* **Android**: Fixed an audio focus leak when toggling `pauseWhenDucked` while focus was held or transiently lost.
+* **Android**: Notification rewind/fast-forward buttons now dispatch `MediaAction.rewind` / `MediaAction.fastForward` instead of `seekTo`.
+* **Darwin**: `activate()` is idempotent; repeated calls no longer duplicate remote command targets or route change observers.
+* **Darwin**: `setAutoHandleInterruptions` is a no-op instead of a `MissingPluginException`.
+* **Windows**: Timeline and position updates are kept in sync, and seeking is properly disabled when `seekTo` is not available. Duration-only metadata changes update the timeline without re-running `DisplayUpdater`, and clearing duration clears the timeline.
+* **Windows**: Background keep-alive is released on `deactivate()`.
+* **Linux**: `repeatMode` is parsed from the integer payload, so MPRIS `LoopStatus` follows the player.
+* **Linux**: `updateAvailableActions(null)` enables all supported actions as documented.
+* **Linux**: Background keep-alive (screen saver inhibit) is released on `deactivate()`.
+* **Linux**: MPRIS `Rate` and `Volume` are declared read-only (they were never settable) and the rate range contains the reported rate.
+* **Web**: `deactivate()` clears metadata, position state, media session action handlers, and the screen wake lock. Position state is clamped (or cleared without a duration), and artwork MIME types are derived from the URI.
 
 ## 3.3.1
 

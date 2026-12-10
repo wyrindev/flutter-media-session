@@ -26,6 +26,23 @@ void main() {
       expect(state.repeatMode, MediaRepeatMode.none);
     });
 
+    test('falls back on malformed field types without throwing', () {
+      final state = PlaybackState.fromJson({
+        'status': 123,
+        'positionMs': '1500',
+        'speed': 'fast',
+        'bufferedPositionMs': true,
+        'repeatMode': 'all',
+        'shuffleModeEnabled': 1,
+      });
+      expect(state.status, PlaybackStatus.idle);
+      expect(state.position, Duration.zero);
+      expect(state.speed, 1.0);
+      expect(state.bufferedPosition, Duration.zero);
+      expect(state.repeatMode, MediaRepeatMode.none);
+      expect(state.shuffleModeEnabled, isFalse);
+    });
+
     test('round-trips toJson', () {
       const original = PlaybackState(
         status: PlaybackStatus.paused,
@@ -55,6 +72,21 @@ void main() {
     test('reads numeric durations', () {
       final metadata = MediaMetadata.fromJson({'durationMs': 42000.0});
       expect(metadata.duration, const Duration(seconds: 42));
+    });
+
+    test('tolerates malformed field types without throwing', () {
+      final metadata = MediaMetadata.fromJson({
+        'title': 123,
+        'artist': false,
+        'album': ['bad'],
+        'artworkUri': 99,
+        'durationMs': '42000',
+      });
+      expect(metadata.title, isNull);
+      expect(metadata.artist, isNull);
+      expect(metadata.album, isNull);
+      expect(metadata.artworkUri, isNull);
+      expect(metadata.duration, isNull);
     });
   });
 }

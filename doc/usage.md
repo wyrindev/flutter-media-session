@@ -174,9 +174,9 @@ Session state maps directly to what the OS shows (background services, lock scre
   - Cancels high-level action handlers registered via `setActionHandler()`.
   - **Android**: Stops the foreground service, dismisses the system notification, and unbinds the Media3 session.
   - **iOS/macOS**: Clears now-playing info, releases power assertions, and removes remote command handlers.
-  - **Windows**: Disables SMTC and resets timeline properties.
-  - **Linux**: Unregisters MPRIS D-Bus objects and releases the session bus name.
-  - **Web**: Resets `navigator.mediaSession.playbackState` to `'none'`.
+  - **Windows**: Disables SMTC, resets timeline properties, and releases background keep-alive.
+  - **Linux**: Unregisters MPRIS D-Bus objects, releases the session bus name, and releases screensaver inhibition.
+  - **Web**: Resets `navigator.mediaSession.playbackState` to `'none'`, clears metadata, position state, and action handlers, and releases the screen wake lock.
 
 ---
 
@@ -340,7 +340,7 @@ await session.setAutoHandleInterruptions(true);
 - **Behavior**: On Android, requests `AUDIOFOCUS_GAIN` when playback transitions to `PlaybackStatus.playing`, and abandons focus on stop/deactivate. Focus loss events are converted into `pause` or `play` actions on `onMediaAction`.
 - **Default (`false`)**: If your player engine (`just_audio`, `audioplayers`, etc.) already manages Android audio focus, leave this disabled to avoid conflicting focus requests within the same process. To enable it with such a player, turn the player's own focus handling off (for example `audioplayers`: `AudioContextAndroid(audioFocus: AndroidAudioFocus.none)`): two focus requests in one app knock each other out.
 - **When to enable**: When using custom pipelines or engines that do not handle OS focus (e.g., bare `fvp` or raw video decoders).
-- **Other platforms**: No-op on iOS, macOS, Windows, and Web.
+- **Other platforms**: No-op on iOS, macOS, Windows, Linux, and Web.
 
 #### Spoken content: pause for navigation prompts (`pauseWhenDucked`, Android)
 

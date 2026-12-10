@@ -198,7 +198,7 @@ static FlMethodResponse* update_available_actions(FlutterMediaSessionPlugin* sel
   }
 
   std::unordered_set<std::string> actions;
-  if (args == nullptr) {
+  if (args == nullptr || fl_value_get_type(args) == FL_VALUE_TYPE_NULL) {
     // null means "all supported actions", as on the other platforms.
     actions = {"play", "pause", "seekTo", "skipToNext", "skipToPrevious"};
   } else if (fl_value_get_type(args) == FL_VALUE_TYPE_LIST) {
