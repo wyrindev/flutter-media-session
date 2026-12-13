@@ -52,7 +52,10 @@ class MediaKitMediaSessionAdapter implements MediaSessionAdapter {
     }));
     _subscriptions.add(player.stream.rate.listen((_) => _syncPlaybackState()));
     _subscriptions.add(player.stream.buffer.listen((_) => _syncPlaybackState(syncActions: false)));
-    _subscriptions.add(player.stream.playlist.listen((_) => _syncMetadata()));
+    _subscriptions.add(player.stream.playlist.listen((_) {
+      _syncMetadata();
+      _syncAvailableActions();
+    }));
     _subscriptions.add(FlutterMediaSessionPlatform.instance.onMediaAction.listen(_handleMediaAction));
 
     _syncMetadata();
@@ -71,6 +74,7 @@ class MediaKitMediaSessionAdapter implements MediaSessionAdapter {
         debugPrint('MediaKitAdapter: Failed to deactivate media session: $e');
       });
     }
+    _metadataSyncPending = false;
     _session = null;
   }
 

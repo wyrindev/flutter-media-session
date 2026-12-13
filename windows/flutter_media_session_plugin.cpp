@@ -159,10 +159,12 @@ void FlutterMediaSessionPlugin::InitSmtc() {
         smtc_.IsPreviousEnabled(true);
         smtc_.IsEnabled(true);
 
-        // Initialize shuffle/repeat state so Windows recognises we handle these.
-        // Without this, ShuffleEnabledChangeRequested / AutoRepeatModeChangeRequested
-        // may never fire when the user clicks the media panel buttons.
+        // Initialize shuffle/repeat/rate state so Windows recognises we handle these
+        // and no stale rate carries over across deactivate/activate cycles.
+        // Without priming shuffle/repeat, ShuffleEnabledChangeRequested /
+        // AutoRepeatModeChangeRequested may never fire when the user clicks the buttons.
         try {
+            smtc_.PlaybackRate(1.0);
             smtc_.ShuffleEnabled(false);
             smtc_.AutoRepeatMode(MediaPlaybackAutoRepeatMode::None);
         } catch (winrt::hresult_error const& ex) {
@@ -251,6 +253,14 @@ void FlutterMediaSessionPlugin::InitSmtc() {
  */
 void FlutterMediaSessionPlugin::DisposeSmtc() {
     if (smtc_) {
+        try {
+            winrt::Windows::Media::SystemMediaTransportControlsTimelineProperties emptyTimeline;
+            smtc_.UpdateTimelineProperties(emptyTimeline);
+            auto updater = smtc_.DisplayUpdater();
+            updater.ClearAll();
+            updater.Update();
+            smtc_.PlaybackStatus(MediaPlaybackStatus::Closed);
+        } catch (...) {}
         smtc_.IsEnabled(false);
         smtc_.ButtonPressed(button_pressed_token_);
         smtc_.ShuffleEnabledChangeRequested(shuffle_enabled_change_requested_token_);
@@ -263,6 +273,7 @@ void FlutterMediaSessionPlugin::DisposeSmtc() {
     last_position_update_tick_ = 0;
     playback_speed_ = 1.0;
     is_playing_ = false;
+    has_seek_to_ = true;
     last_duration_ms_ = 0;
 }
 
@@ -440,9 +451,9 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                   updater.Type(MediaPlaybackType::Music);
                   auto prop = updater.MusicProperties();
 
-                  if (hasTitle) prop.Title(winrt::to_hstring(titleStr));
-                  if (hasArtist) prop.Artist(winrt::to_hstring(artistStr));
-                  if (hasAlbum) prop.AlbumTitle(winrt::to_hstring(albumStr));
+                  prop.Title(hasTitle ? winrt::to_hstring(titleStr) : winrt::hstring{});
+                  prop.Artist(hasArtist ? winrt::to_hstring(artistStr) : winrt::hstring{});
+                  prop.AlbumTitle(hasAlbum ? winrt::to_hstring(albumStr) : winrt::hstring{});
 
                   if (hasArtwork) {
                       std::wstring wArtwork = winrt::to_hstring(artworkStr).c_str();
@@ -465,6 +476,8 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                           auto streamRef = winrt::Windows::Storage::Streams::RandomAccessStreamReference::CreateFromUri(uri);
                           updater.Thumbnail(streamRef);
                       }
+                  } else {
+                      updater.Thumbnail(nullptr);
                   }
 
                   updater.Update();
@@ -495,7 +508,10 @@ void FlutterMediaSessionPlugin::HandleMethodCall(
                       new_speed = static_cast<double>(*speed_i32);
                   }
                   if (new_speed > 0.0) {
-                      playback_speed_ = new_speed;
+                      if (new_speed != playback_speed_) {
+                          playback_speed_ = new_speed;
+                          should_publish_timeline = true;
+                      }
                       try {
                           smtc_.PlaybackRate(playback_speed_);
                       } catch (...) {}

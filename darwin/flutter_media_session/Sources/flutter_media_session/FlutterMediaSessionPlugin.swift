@@ -86,7 +86,7 @@ public class FlutterMediaSessionPlugin: NSObject, FlutterPlugin {
             }
             let forwardSeconds = (args["forwardSeconds"] as? NSNumber)?.intValue ?? 10
             let backwardSeconds = (args["backwardSeconds"] as? NSNumber)?.intValue ?? 10
-            manager?.setSkipIntervals(forwardSeconds: forwardSeconds, backwardSeconds: backwardSeconds)
+            MediaSessionManager.applySkipIntervals(forwardSeconds: forwardSeconds, backwardSeconds: backwardSeconds)
             result(nil)
 
         case "updateAvailableActions":

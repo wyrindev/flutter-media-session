@@ -153,8 +153,12 @@ static FlMethodResponse* update_playback_state(FlutterMediaSessionPlugin* self,
 
   double speed = 1.0;
   FlValue* speed_val = fl_value_lookup_string(args, "speed");
-  if (speed_val && fl_value_get_type(speed_val) == FL_VALUE_TYPE_FLOAT) {
-    speed = fl_value_get_float(speed_val);
+  if (speed_val) {
+    if (fl_value_get_type(speed_val) == FL_VALUE_TYPE_FLOAT) {
+      speed = fl_value_get_float(speed_val);
+    } else if (fl_value_get_type(speed_val) == FL_VALUE_TYPE_INT) {
+      speed = static_cast<double>(fl_value_get_int(speed_val));
+    }
   }
 
   std::string repeat_mode = "None";

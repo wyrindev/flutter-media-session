@@ -525,5 +525,36 @@ void main() {
       await Future.delayed(Duration.zero);
       expect(player.calls.contains('seek_120000'), true);
     });
+
+    test(
+        'Skips action re-declaration on position ticks but updates on playlist change',
+        () async {
+      session.bind(adapter);
+      final countAfterBind = fakePlatform.availableActionsUpdates.length;
+
+      player.setPosition(const Duration(seconds: 5));
+      player.setBufferedPosition(const Duration(seconds: 20));
+      await Future.delayed(Duration.zero);
+      expect(fakePlatform.availableActionsUpdates.length, countAfterBind);
+
+      player.setPlaylist(mk.Playlist(
+        [
+          mk.Media('https://example.com/1.mp3'),
+          mk.Media('https://example.com/2.mp3')
+        ],
+        index: 1,
+      ));
+      await Future.delayed(Duration.zero);
+      expect(
+        fakePlatform.availableActionsUpdates.last!
+            .contains(MediaAction.skipToPrevious),
+        isTrue,
+      );
+      expect(
+        fakePlatform.availableActionsUpdates.last!
+            .contains(MediaAction.skipToNext),
+        isFalse,
+      );
+    });
   });
 }

@@ -130,10 +130,14 @@ class MediaSessionManager: NSObject {
         #endif
     }
 
-    func setSkipIntervals(forwardSeconds: Int, backwardSeconds: Int) {
+    static func applySkipIntervals(forwardSeconds: Int, backwardSeconds: Int) {
         let center = MPRemoteCommandCenter.shared()
         center.skipForwardCommand.preferredIntervals = [NSNumber(value: forwardSeconds)]
         center.skipBackwardCommand.preferredIntervals = [NSNumber(value: backwardSeconds)]
+    }
+
+    func setSkipIntervals(forwardSeconds: Int, backwardSeconds: Int) {
+        Self.applySkipIntervals(forwardSeconds: forwardSeconds, backwardSeconds: backwardSeconds)
     }
 
     // MARK: - Metadata
@@ -153,6 +157,8 @@ class MediaSessionManager: NSObject {
 
             if let durationMs = durationMs, durationMs > 0 {
                 info[MPMediaItemPropertyPlaybackDuration] = Double(durationMs) / 1000.0
+            } else {
+                info.removeValue(forKey: MPMediaItemPropertyPlaybackDuration)
             }
 
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info

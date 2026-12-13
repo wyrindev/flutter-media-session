@@ -80,6 +80,11 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
       final session = web.window.navigator.mediaSession;
 
       _currentDuration = metadata.duration;
+      if (_currentDuration == null || _currentDuration! <= Duration.zero) {
+        try {
+          session.setPositionState();
+        } catch (_) {}
+      }
 
       final artworkUri = metadata.artworkUri;
       final artwork =
@@ -153,7 +158,8 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
       final double positionSec = (state.position.inMilliseconds / 1000.0)
           .clamp(0.0, durationSec)
           .toDouble();
-      final double playbackRate = state.speed > 0 ? state.speed : 1.0;
+      final double playbackRate =
+          state.speed.isFinite && state.speed > 0 ? state.speed : 1.0;
 
       session.setPositionState(web.MediaPositionState(
         duration: durationSec,
@@ -233,21 +239,37 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
   }
 
   JSObject? _wakeLockSentinel;
+  bool _keepAliveEnabled = false;
 
   @override
   Future<void> setBackgroundKeepAlive(bool enabled) async {
     // Best-effort only: the Screen Wake Lock API keeps the screen awake while
     // the page is visible. It does NOT keep a backgrounded tab's CPU/network
     // alive. There is no real background keep-alive primitive on the web platform.
+    _keepAliveEnabled = enabled;
     try {
       final navigator = web.window.navigator as JSObject;
       final wakeLock = navigator.getProperty<JSObject?>('wakeLock'.toJS);
       if (wakeLock == null) return; // Unsupported browser.
       if (enabled) {
-        if (_wakeLockSentinel != null) return;
+        final existing = _wakeLockSentinel;
+        if (existing != null) {
+          final released =
+              existing.getProperty<JSBoolean?>('released'.toJS)?.toDart ??
+                  false;
+          if (!released) return;
+          _wakeLockSentinel = null;
+        }
         final promise =
             wakeLock.callMethod<JSPromise>('request'.toJS, 'screen'.toJS);
-        _wakeLockSentinel = (await promise.toDart) as JSObject?;
+        final sentinel = (await promise.toDart) as JSObject?;
+        if (!_keepAliveEnabled) {
+          if (sentinel != null) {
+            await sentinel.callMethod<JSPromise>('release'.toJS).toDart;
+          }
+          return;
+        }
+        _wakeLockSentinel = sentinel;
       } else {
         final sentinel = _wakeLockSentinel;
         _wakeLockSentinel = null;

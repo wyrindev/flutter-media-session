@@ -361,7 +361,11 @@ class FlutterMediaSessionService : MediaLibraryService() {
         // so clearing it first would leak any active or transiently-lost focus request.
         abandonAudioFocus()
         audioFocusRequest = null
-        if (hadFocus) requestAudioFocus()
+        if (hadFocus) {
+            requestAudioFocus()
+        } else {
+            resumeOnFocusGain = false
+        }
         if (::player.isInitialized) player.refreshCommands()
     }
 

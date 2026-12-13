@@ -42,8 +42,10 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
     _subscriptions.add(player.speedStream.listen((_) => _syncPlaybackState()));
     _subscriptions.add(player.bufferedPositionStream
         .listen((_) => _syncPlaybackState(syncActions: false)));
-    _subscriptions
-        .add(player.sequenceStateStream.listen((_) => _syncMetadata()));
+    _subscriptions.add(player.sequenceStateStream.listen((_) {
+      _syncMetadata();
+      _syncAvailableActions();
+    }));
     _subscriptions.add(FlutterMediaSessionPlatform.instance.onMediaAction
         .listen(_handleMediaAction));
 
@@ -63,6 +65,7 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
         debugPrint('JustAudioAdapter: Failed to deactivate media session: $e');
       });
     }
+    _metadataSyncPending = false;
     _session = null;
   }
 
