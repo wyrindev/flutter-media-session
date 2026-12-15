@@ -41,10 +41,10 @@ const char* kMprisIntrospectionXml =
     "    </signal>"
     "    <property name='PlaybackStatus' type='s' access='read'/>"
     "    <property name='LoopStatus' type='s' access='readwrite'/>"
-    "    <property name='Rate' type='d' access='readwrite'/>"
+    "    <property name='Rate' type='d' access='read'/>"
     "    <property name='Shuffle' type='b' access='readwrite'/>"
     "    <property name='Metadata' type='a{sv}' access='read'/>"
-    "    <property name='Volume' type='d' access='readwrite'/>"
+    "    <property name='Volume' type='d' access='read'/>"
     "    <property name='Position' type='x' access='read'/>"
     "    <property name='MinimumRate' type='d' access='read'/>"
     "    <property name='MaximumRate' type='d' access='read'/>"
@@ -304,11 +304,11 @@ void MprisPlayer::UpdatePlaybackState(const std::string& status,
 }
 
 void MprisPlayer::UpdateAvailableActions(const std::unordered_set<std::string>& actions) {
-  can_play_ = actions.find("play") != actions.end();
-  can_pause_ = actions.find("pause") != actions.end();
-  can_seek_ = actions.find("seekTo") != actions.end() ||
-              actions.find("rewind") != actions.end() ||
-              actions.find("fastForward") != actions.end();
+  const bool can_play_pause = actions.find("play") != actions.end() ||
+                              actions.find("pause") != actions.end();
+  can_play_ = can_play_pause;
+  can_pause_ = can_play_pause;
+  can_seek_ = actions.find("seekTo") != actions.end();
   can_go_next_ = actions.find("skipToNext") != actions.end();
   can_go_previous_ = actions.find("skipToPrevious") != actions.end();
 
@@ -372,20 +372,24 @@ void MprisPlayer::HandleMethodCall(GDBusConnection* connection,
       g_dbus_method_invocation_return_value(invocation, nullptr);
       return;
     } else if (g_strcmp0(method_name, "Seek") == 0) {
-      int64_t offset_us = 0;
-      g_variant_get(parameters, "(x)", &offset_us);
-      int64_t target_ms = (self->position_us_ + offset_us) / 1000;
-      if (target_ms < 0) target_ms = 0;
-      if (self->action_callback_) self->action_callback_("seekTo", target_ms);
+      if (self->can_seek_) {
+        int64_t offset_us = 0;
+        g_variant_get(parameters, "(x)", &offset_us);
+        int64_t target_ms = (self->position_us_ + offset_us) / 1000;
+        if (target_ms < 0) target_ms = 0;
+        if (self->action_callback_) self->action_callback_("seekTo", target_ms);
+      }
       g_dbus_method_invocation_return_value(invocation, nullptr);
       return;
     } else if (g_strcmp0(method_name, "SetPosition") == 0) {
-      const gchar* track_id = nullptr;
-      int64_t position_us = 0;
-      g_variant_get(parameters, "(&ox)", &track_id, &position_us);
-      int64_t target_ms = position_us / 1000;
-      if (target_ms < 0) target_ms = 0;
-      if (self->action_callback_) self->action_callback_("seekTo", target_ms);
+      if (self->can_seek_) {
+        const gchar* track_id = nullptr;
+        int64_t position_us = 0;
+        g_variant_get(parameters, "(&ox)", &track_id, &position_us);
+        int64_t target_ms = position_us / 1000;
+        if (target_ms < 0) target_ms = 0;
+        if (self->action_callback_) self->action_callback_("seekTo", target_ms);
+      }
       g_dbus_method_invocation_return_value(invocation, nullptr);
       return;
     }
@@ -421,8 +425,10 @@ GVariant* MprisPlayer::HandleGetProperty(GDBusConnection* connection,
       return self->metadata_ ? g_variant_ref(self->metadata_) : g_variant_new_array(G_VARIANT_TYPE("{sv}"), nullptr, 0);
     }
     if (g_strcmp0(property_name, "Volume") == 0) return g_variant_new_double(1.0);
-    if (g_strcmp0(property_name, "MinimumRate") == 0) return g_variant_new_double(1.0);
-    if (g_strcmp0(property_name, "MaximumRate") == 0) return g_variant_new_double(1.0);
+    // Rate mirrors the player's speed, so the range must contain it (MPRIS
+    // requires MinimumRate <= Rate <= MaximumRate).
+    if (g_strcmp0(property_name, "MinimumRate") == 0) return g_variant_new_double(0.0);
+    if (g_strcmp0(property_name, "MaximumRate") == 0) return g_variant_new_double(16.0);
     if (g_strcmp0(property_name, "CanControl") == 0) return g_variant_new_boolean(self->can_control_);
     if (g_strcmp0(property_name, "CanPlay") == 0) return g_variant_new_boolean(self->can_play_);
     if (g_strcmp0(property_name, "CanPause") == 0) return g_variant_new_boolean(self->can_pause_);

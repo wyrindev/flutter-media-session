@@ -86,7 +86,7 @@ public class FlutterMediaSessionPlugin: NSObject, FlutterPlugin {
             }
             let forwardSeconds = (args["forwardSeconds"] as? NSNumber)?.intValue ?? 10
             let backwardSeconds = (args["backwardSeconds"] as? NSNumber)?.intValue ?? 10
-            manager?.setSkipIntervals(forwardSeconds: forwardSeconds, backwardSeconds: backwardSeconds)
+            MediaSessionManager.applySkipIntervals(forwardSeconds: forwardSeconds, backwardSeconds: backwardSeconds)
             result(nil)
 
         case "updateAvailableActions":
@@ -110,6 +110,14 @@ public class FlutterMediaSessionPlugin: NSObject, FlutterPlugin {
         case "setBackgroundKeepAlive":
             let enabled = call.arguments as? Bool ?? false
             manager?.setBackgroundKeepAlive(enabled)
+            result(nil)
+
+        case "setAutoHandleInterruptions", "setHandlesInterruptions":
+            // Audio focus is Android-only; nothing to do on iOS or macOS.
+            result(nil)
+
+        case "setAppId", "setWindowsAppUserModelId":
+            // App identity is Windows (AUMID) and Linux (MPRIS) only.
             result(nil)
 
         default:

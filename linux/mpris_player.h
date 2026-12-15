@@ -97,8 +97,8 @@ class MprisPlayer {
   bool can_play_ = true;
   bool can_pause_ = true;
   bool can_seek_ = true;
-  bool can_go_next_ = false;
-  bool can_go_previous_ = false;
+  bool can_go_next_ = true;
+  bool can_go_previous_ = true;
 };
 
 }  // namespace flutter_media_session

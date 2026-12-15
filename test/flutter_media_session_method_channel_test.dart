@@ -113,8 +113,66 @@ void main() {
     }
   });
 
+  test('setAppId is only sent on Windows and Linux', () async {
+    final List<MethodCall> calls = [];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
+      calls.add(methodCall);
+      return null;
+    });
+    try {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await platform.setAppId('com.example.app');
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await platform.setAppId('com.example.app');
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      await platform.setAppId('com.example.app');
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await platform.setAppId('com.example.app', displayName: 'Example');
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await platform.setAppId('com.example.app');
+      expect(calls.map((c) => c.method), ['setAppId', 'setAppId']);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   group('onMediaAction', () {
     const eventChannel = EventChannel('flutter_media_session_events');
+
+    test('all listeners share one native subscription', () async {
+      var listenCount = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        MethodChannel(eventChannel.name, eventChannel.codec),
+        (MethodCall methodCall) async {
+          if (methodCall.method == 'listen') listenCount++;
+          return null;
+        },
+      );
+
+      final first = <MediaAction>[];
+      final second = <MediaAction>[];
+      final sub1 = platform.onMediaAction.listen(first.add);
+      final sub2 = platform.onMediaAction.listen(second.add);
+      await Future<void>.delayed(Duration.zero);
+
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+        eventChannel.name,
+        eventChannel.codec.encodeSuccessEnvelope('play'),
+        (data) {},
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      // A second native subscription would replace the first listener's sink.
+      expect(listenCount, 1);
+      expect(first, [MediaAction.play]);
+      expect(second, [MediaAction.play]);
+
+      await sub1.cancel();
+      await sub2.cancel();
+    });
 
     test('parses seekTo action with args', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

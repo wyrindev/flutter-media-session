@@ -96,7 +96,7 @@ abstract class FlutterMediaSessionPlatform extends PlatformInterface {
   /// you should **omit** [displayName] to avoid creating duplicate shortcuts.
   ///
   /// This method is only effective on Windows.
-  @Deprecated('Use setAppId instead. Deprecated starting in v4.0.0-pre.1.')
+  @Deprecated('Use setAppId instead. It will be removed in v4.0.0.')
   Future<void> setWindowsAppUserModelId(String id,
       {String? displayName, String? iconPath}) {
     return setAppId(id, displayName: displayName, iconPath: iconPath);
@@ -132,7 +132,6 @@ abstract class FlutterMediaSessionPlatform extends PlatformInterface {
     return Future.value();
   }
 
-  /// A stream of media actions emitted by the current platform.
   /// Saves the library item to resume (or clears it with null), kept while the app is closed.
   Future<void> setResumptionItem(MediaLibraryItem? item, Duration position) {
     return Future.value();

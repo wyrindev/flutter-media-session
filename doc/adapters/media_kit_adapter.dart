@@ -12,6 +12,7 @@ class MediaKitMediaSessionAdapter implements MediaSessionAdapter {
   final List<StreamSubscription> _subscriptions = [];
   FlutterMediaSession? _session;
   bool _isUpdating = false;
+  bool _metadataSyncPending = false;
 
   MediaKitMediaSessionAdapter(
     this.player, {
@@ -32,16 +33,19 @@ class MediaKitMediaSessionAdapter implements MediaSessionAdapter {
 
     _subscriptions
         .add(player.stream.playing.listen((_) => _syncPlaybackState()));
-    _subscriptions
-        .add(player.stream.position.listen((_) => _syncPlaybackState()));
+    _subscriptions.add(player.stream.position
+        .listen((_) => _syncPlaybackState(syncActions: false)));
     _subscriptions.add(player.stream.duration.listen((_) {
       _syncMetadata();
       _syncPlaybackState();
     }));
     _subscriptions.add(player.stream.rate.listen((_) => _syncPlaybackState()));
-    _subscriptions
-        .add(player.stream.buffer.listen((_) => _syncPlaybackState()));
-    _subscriptions.add(player.stream.playlist.listen((_) => _syncMetadata()));
+    _subscriptions.add(player.stream.buffer
+        .listen((_) => _syncPlaybackState(syncActions: false)));
+    _subscriptions.add(player.stream.playlist.listen((_) {
+      _syncMetadata();
+      _syncAvailableActions();
+    }));
     _subscriptions.add(FlutterMediaSessionPlatform.instance.onMediaAction
         .listen(_handleMediaAction));
 
@@ -61,11 +65,18 @@ class MediaKitMediaSessionAdapter implements MediaSessionAdapter {
         debugPrint('MediaKitAdapter: Failed to deactivate media session: $e');
       });
     }
+    _metadataSyncPending = false;
     _session = null;
   }
 
   void _syncMetadata() {
-    if (_session == null || _isUpdating) return;
+    if (_session == null) return;
+    if (_isUpdating) {
+      // Coalesce changes that arrive while an update is in flight; dropping
+      // them would leave the system controls showing stale metadata.
+      _metadataSyncPending = true;
+      return;
+    }
 
     MediaMetadata metadata;
     if (metadataMapper != null) {
@@ -123,10 +134,16 @@ class MediaKitMediaSessionAdapter implements MediaSessionAdapter {
         .updateMetadata(metadata)
         .catchError((e) {
       debugPrint('MediaKitAdapter: Failed to update metadata: $e');
-    }).whenComplete(() => _isUpdating = false);
+    }).whenComplete(() {
+      _isUpdating = false;
+      if (_metadataSyncPending) {
+        _metadataSyncPending = false;
+        _syncMetadata();
+      }
+    });
   }
 
-  void _syncPlaybackState() {
+  void _syncPlaybackState({bool syncActions = true}) {
     if (_session == null) return;
 
     final state = player.state;
@@ -165,7 +182,9 @@ class MediaKitMediaSessionAdapter implements MediaSessionAdapter {
       debugPrint('MediaKitAdapter: Failed to update playback state: $e');
     });
 
-    _syncAvailableActions();
+    // Position ticks are frequent; only re-declare the actions when
+    // something other than the position changed.
+    if (syncActions) _syncAvailableActions();
   }
 
   void _handleMediaAction(MediaAction action) async {
