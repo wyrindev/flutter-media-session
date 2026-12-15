@@ -139,7 +139,7 @@ class _PlayerHomeState extends State<PlayerHome> {
         return Track(
           title: 'SoundHelix Song $id',
           artist: 'SoundHelix',
-          artwork: 'https://picsum.photos/400/400?seed=$id',
+          artwork: 'https://picsum.photos/seed/$id/400/400',
           url: '${_audioSource.baseUrl}/SoundHelix-Song-$id.mp3',
         );
       });
