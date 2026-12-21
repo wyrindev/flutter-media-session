@@ -24,7 +24,7 @@ class MprisPlayer {
   void SetDesktopEntry(const std::string& desktop_entry);
   void SetIdentity(const std::string& identity);
 
-  void UpdateMetadata(GVariant* metadata_dict);
+  void UpdateMetadata(GVariant* metadata_dict, int64_t duration_us = 0);
   void UpdatePlaybackState(const std::string& status,
                            int64_t position_ms,
                            double speed,
@@ -73,6 +73,8 @@ class MprisPlayer {
 
   void EmitPropertiesChanged(const gchar* interface_name,
                              GVariantBuilder* changed_properties);
+  void EmitSeeked(int64_t position_us);
+  int64_t CurrentPositionUs() const;
 
   ActionCallback action_callback_;
   bool is_active_ = false;
@@ -90,6 +92,8 @@ class MprisPlayer {
   double rate_ = 1.0;
   bool shuffle_ = false;
   int64_t position_us_ = 0;                  // Microseconds in MPRIS
+  int64_t duration_us_ = 0;                  // Microseconds in MPRIS (0 = unknown)
+  int64_t last_position_update_us_ = 0;      // g_get_monotonic_time() snapshot
   GVariant* metadata_ = nullptr;             // a{sv}
 
   // Capability flags
@@ -99,6 +103,8 @@ class MprisPlayer {
   bool can_seek_ = true;
   bool can_go_next_ = true;
   bool can_go_previous_ = true;
+  bool can_shuffle_ = true;
+  bool can_repeat_ = true;
 };
 
 }  // namespace flutter_media_session

@@ -107,11 +107,15 @@ static FlMethodResponse* update_metadata(FlutterMediaSessionPlugin* self,
                           g_variant_new_strv(album_artists, 1));
   }
 
+  int64_t duration_us = 0;
   FlValue* duration_val = fl_value_lookup_string(args, "durationMs");
   if (duration_val && fl_value_get_type(duration_val) == FL_VALUE_TYPE_INT) {
-    int64_t duration_us = fl_value_get_int(duration_val) * 1000;
-    g_variant_builder_add(&builder, "{sv}", "mpris:length",
-                          g_variant_new_int64(duration_us));
+    const int64_t duration_ms = fl_value_get_int(duration_val);
+    if (duration_ms > 0) {
+      duration_us = duration_ms * 1000;
+      g_variant_builder_add(&builder, "{sv}", "mpris:length",
+                            g_variant_new_int64(duration_us));
+    }
   }
 
   FlValue* artwork_val = fl_value_lookup_string(args, "artworkUri");
@@ -121,7 +125,7 @@ static FlMethodResponse* update_metadata(FlutterMediaSessionPlugin* self,
   }
 
   GVariant* metadata_dict = g_variant_builder_end(&builder);
-  self->mpris_player->UpdateMetadata(metadata_dict);
+  self->mpris_player->UpdateMetadata(metadata_dict, duration_us);
 
   return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
 }
@@ -204,7 +208,8 @@ static FlMethodResponse* update_available_actions(FlutterMediaSessionPlugin* sel
   std::unordered_set<std::string> actions;
   if (args == nullptr || fl_value_get_type(args) == FL_VALUE_TYPE_NULL) {
     // null means "all supported actions", as on the other platforms.
-    actions = {"play", "pause", "seekTo", "skipToNext", "skipToPrevious"};
+    actions = {"play", "pause", "seekTo", "skipToNext", "skipToPrevious",
+               "shuffle", "repeat"};
   } else if (fl_value_get_type(args) == FL_VALUE_TYPE_LIST) {
     size_t length = fl_value_get_length(args);
     for (size_t i = 0; i < length; ++i) {

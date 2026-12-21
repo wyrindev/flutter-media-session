@@ -10,13 +10,13 @@
 * **Android**: Notification rewind/fast-forward buttons now dispatch `MediaAction.rewind` / `MediaAction.fastForward` instead of `seekTo`.
 * **Darwin**: `activate()` is idempotent; repeated calls no longer duplicate remote command targets or route change observers.
 * **Darwin**: `setAutoHandleInterruptions` is a no-op instead of a `MissingPluginException`, `setSkipIntervals` takes effect even before `activate()`, and switching to an item without a duration clears the previous `MPMediaItemPropertyPlaybackDuration`.
-* **Windows**: Timeline and position updates are kept in sync with wall-clock interpolation, and seeking is properly disabled when `seekTo` is not available. Duration-only metadata changes update the timeline without re-running `DisplayUpdater`, clearing duration clears the timeline, and missing metadata fields clear previous values.
+* **Windows**: Timeline and position updates are kept in sync with wall-clock interpolation, and seeking is properly disabled (and snaps the SMTC timeline back) when `seekTo` is not available. Duration-only metadata changes update the timeline without re-running `DisplayUpdater`, clearing duration clears the timeline, and missing metadata fields clear previous values.
 * **Windows**: `deactivate()` resets SMTC display/timeline state and releases background keep-alive.
-* **Linux**: `repeatMode` is parsed from the integer payload, so MPRIS `LoopStatus` follows the player.
-* **Linux**: `updateAvailableActions(null)` enables all supported actions as documented, `play` and `pause` are paired for `CanPlay`/`CanPause`, and `CanSeek` tracks `seekTo` and gates incoming `Seek`/`SetPosition` calls.
+* **Linux**: `repeatMode` is parsed from the integer payload and `LoopStatus`/`Shuffle` changes sync immediately on D-Bus `Properties.Set`, so MPRIS controls stay in lockstep with the player.
+* **Linux**: `updateAvailableActions(null)` enables all supported actions as documented, `play` and `pause` are paired for `CanPlay`/`CanPause`, `Position` is interpolated smoothly, and `CanSeek` tracks `seekTo` and snaps optimistic sliders back via `Seeked` when disabled.
 * **Linux**: Background keep-alive (screen saver inhibit) is released on `deactivate()`.
 * **Linux**: MPRIS `Rate` and `Volume` are declared read-only (they were never settable) and the rate range contains the reported rate.
-* **Web**: `deactivate()` clears metadata, position state, media session action handlers, and the screen wake lock. Position state is clamped (or cleared immediately without a duration), wake locks can be re-acquired after browser visibility release, and artwork MIME types are derived from the URI.
+* **Web**: `deactivate()` clears metadata, position state, media session action handlers, and the screen wake lock. `buffering` keeps the media session paused instead of dropping to `'none'`, position state is clamped (or cleared immediately without a duration), wake locks can be re-acquired after browser visibility release, and artwork MIME types are derived from the URI.
 
 ## 3.3.1
 

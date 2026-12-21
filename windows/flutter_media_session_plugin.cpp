@@ -324,8 +324,13 @@ std::optional<LRESULT> FlutterMediaSessionPlugin::HandleWindowProc(HWND hwnd, UI
         std::string actionStr = "";
         MediaActionId id = (MediaActionId)wparam;
         // A seek request can arrive even when the seek bar is pinned (seekTo
-        // disabled); drop it rather than forwarding an action the app can't handle.
-        if (id == MediaActionId::SeekTo && !has_seek_to_) return 0;
+        // disabled): Windows 11's media flyout still lets the user drag the
+        // slider and moves its thumb locally. Drop the action and re-publish
+        // the current timeline so the flyout thumb snaps back immediately.
+        if (id == MediaActionId::SeekTo && !has_seek_to_) {
+            PublishTimeline();
+            return 0;
+        }
         switch (id) {
             case MediaActionId::Play: actionStr = "play"; break;
             case MediaActionId::Pause: actionStr = "pause"; break;

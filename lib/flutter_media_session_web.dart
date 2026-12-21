@@ -136,12 +136,15 @@ class FlutterMediaSessionWeb extends FlutterMediaSessionPlatform {
           session.playbackState = 'playing';
           break;
         case PlaybackStatus.paused:
+        case PlaybackStatus.buffering:
+          // Keep the session active as 'paused' while buffering so transient
+          // buffering transitions (e.g. resuming or seeking) do not drop the
+          // browser media card to 'none' and flash the seek bar.
           session.playbackState = 'paused';
           break;
         case PlaybackStatus.idle:
         case PlaybackStatus.ended:
         case PlaybackStatus.error:
-        case PlaybackStatus.buffering:
           session.playbackState = 'none';
           break;
       }
