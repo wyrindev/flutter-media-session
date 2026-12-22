@@ -1,5 +1,7 @@
 #include "mpris_player.h"
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 
 namespace flutter_media_session {
@@ -353,7 +355,7 @@ void MprisPlayer::UpdatePlaybackState(const std::string& status,
   playback_status_ = status;
   position_us_ = new_position_us;
   last_position_update_us_ = g_get_monotonic_time();
-  rate_ = speed;
+  rate_ = (std::isfinite(speed) && speed > 0.0) ? speed : 1.0;
   loop_status_ = repeat_mode;
   shuffle_ = shuffle_enabled;
 
@@ -504,10 +506,14 @@ GVariant* MprisPlayer::HandleGetProperty(GDBusConnection* connection,
       return self->metadata_ ? g_variant_ref(self->metadata_) : g_variant_new_array(G_VARIANT_TYPE("{sv}"), nullptr, 0);
     }
     if (g_strcmp0(property_name, "Volume") == 0) return g_variant_new_double(1.0);
-    // Rate mirrors the player's speed, so the range must contain it (MPRIS
-    // requires MinimumRate <= Rate <= MaximumRate).
-    if (g_strcmp0(property_name, "MinimumRate") == 0) return g_variant_new_double(0.0);
-    if (g_strcmp0(property_name, "MaximumRate") == 0) return g_variant_new_double(16.0);
+    // Rate mirrors the player's positive speed, so the range must contain it
+    // (MPRIS requires MinimumRate <= Rate <= MaximumRate).
+    if (g_strcmp0(property_name, "MinimumRate") == 0) {
+      return g_variant_new_double(std::min(0.1, self->rate_));
+    }
+    if (g_strcmp0(property_name, "MaximumRate") == 0) {
+      return g_variant_new_double(std::max(16.0, self->rate_));
+    }
     if (g_strcmp0(property_name, "CanControl") == 0) return g_variant_new_boolean(self->can_control_);
     if (g_strcmp0(property_name, "CanPlay") == 0) return g_variant_new_boolean(self->can_play_);
     if (g_strcmp0(property_name, "CanPause") == 0) return g_variant_new_boolean(self->can_pause_);

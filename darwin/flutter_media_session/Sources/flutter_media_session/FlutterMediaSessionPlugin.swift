@@ -7,6 +7,7 @@ import FlutterMacOS
 public class FlutterMediaSessionPlugin: NSObject, FlutterPlugin {
     private var eventSink: FlutterEventSink?
     private var manager: MediaSessionManager?
+    private var backgroundKeepAlive = false
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         #if os(iOS)
@@ -39,9 +40,13 @@ public class FlutterMediaSessionPlugin: NSObject, FlutterPlugin {
                 })
             }
             manager?.activate()
+            if backgroundKeepAlive {
+                manager?.setBackgroundKeepAlive(true)
+            }
             result(nil)
 
         case "deactivate":
+            backgroundKeepAlive = false
             manager?.deactivate()
             manager = nil
             result(nil)
@@ -109,6 +114,7 @@ public class FlutterMediaSessionPlugin: NSObject, FlutterPlugin {
 
         case "setBackgroundKeepAlive":
             let enabled = call.arguments as? Bool ?? false
+            backgroundKeepAlive = enabled
             manager?.setBackgroundKeepAlive(enabled)
             result(nil)
 

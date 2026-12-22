@@ -142,7 +142,9 @@ static FlMethodResponse* update_playback_state(FlutterMediaSessionPlugin* self,
     std::string s = fl_value_get_string(status_val);
     if (s == "playing") {
       status = "Playing";
-    } else if (s == "paused") {
+    } else if (s == "paused" || s == "buffering") {
+      // Keep MPRIS active as "Paused" while buffering so transient buffering
+      // transitions do not drop desktop controls to "Stopped".
       status = "Paused";
     } else {
       status = "Stopped";

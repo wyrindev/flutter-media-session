@@ -171,7 +171,7 @@ Do not remove any of these steps independently without validating both API 31+ B
 
 ### Keep-alive
 
-- macOS uses `IOPMAssertionCreateWithName` with `kIOPMAssertionTypePreventUserIdleSystemSleep`; release it on `deactivate()`.
+- macOS uses `IOPMAssertionCreateWithName` with `kIOPMAssertionTypePreventUserIdleSystemSleep`; preserve `backgroundKeepAlive` across `setBackgroundKeepAlive` calls made before `activate()`, and release it on `deactivate()`.
 - iOS keep-alive is intentionally a no-op.
 
 ## 6. Windows
@@ -201,10 +201,11 @@ Do not remove any of these steps independently without validating both API 31+ B
   - `AutoRepeatMode(None)`
 - Without this priming, Windows may never emit `ShuffleEnabledChangeRequested` or `AutoRepeatModeChangeRequested`.
 
-### Metadata deduplication
+### Metadata deduplication & timeline interpolation
 
 - Cache `last_title_`, `last_artist_`, `last_album_`, and `last_artwork_str_` separately from timeline duration (`last_duration_ms_`).
 - Skip identical `DisplayUpdater` updates (even when `durationMs` changes); redundant `DisplayUpdater` updates can make the Windows volume flyout flicker.
+- Interpolate `CurrentPositionMs()` via `GetTickCount64()` while playing so non-position timeline updates do not snap SMTC backward. When `seekTo` is disabled (`!has_seek_to_`), pin `MinSeekTime`/`MaxSeekTime` to the current position and drop incoming `SeekTo` requests in `HandleWindowProc` while calling `PublishTimeline()` to snap the Windows 11 flyout thumb back.
 
 ### App identity
 
@@ -226,6 +227,11 @@ Do not remove any of these steps independently without validating both API 31+ B
   - MPRIS `DesktopEntry` to the `.desktop` filename basename without `.desktop`.
   - MPRIS `Identity` to `displayName`.
 
+### Playback state & capabilities
+
+- Pair `play` and `pause` for `CanPlay` / `CanPause`, and map `buffering` to `"Paused"` so transient buffering does not drop desktop controls to `"Stopped"`.
+- Interpolate `Position` monotonically while `"Playing"`, emit `Seeked` on position jumps, and emit `Seeked(CurrentPositionUs())` when `Seek` or `SetPosition` arrives while `!can_seek_` so optimistic desktop sliders snap back.
+
 ### Keep-alive
 
 - Uses `org.freedesktop.ScreenSaver` `Inhibit` / `UnInhibit`.
@@ -233,11 +239,12 @@ Do not remove any of these steps independently without validating both API 31+ B
 
 ## 8. Web
 
-### Play / pause action pairing
+### Play / pause action pairing & buffering status
 
 - `updateAvailableActions()` automatically pairs `play` and `pause`: enabling either enables both.
 - Unregistered actions have their handlers set to `null`.
 - Preserve the pairing so browsers retain the play/pause toggle counterpart.
+- Map `PlaybackStatus.buffering` to `'paused'` (not `'none'`) so transient buffering during resume or seek does not drop or flash the browser media card.
 
 ### Seek-bar position state
 

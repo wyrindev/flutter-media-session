@@ -71,10 +71,10 @@ App Playback Stop / Teardown
        └──> `FlutterMediaSession.deactivate()`
               ├── Clears high-level action callbacks (`clearActionHandler`).
               ├── Android: Calls `stopForeground(STOP_FOREGROUND_REMOVE)` and stops the service.
-              ├── iOS/macOS: Clears `MPNowPlayingInfoCenter.default().nowPlayingInfo` and releases commands.
-              ├── Windows: Disables SMTC (`smtc.IsEnabled(false)`).
-              ├── Linux: Unregisters MPRIS 2 D-Bus objects and releases the D-Bus bus name.
-              └── Web: Sets `navigator.mediaSession.playbackState = 'none'`.
+              ├── iOS/macOS: Clears `MPNowPlayingInfoCenter.default().nowPlayingInfo`, releases power assertions, and removes commands.
+              ├── Windows: Clears SMTC display/timeline state, disables SMTC, and releases keep-alive.
+              ├── Linux: Unregisters MPRIS 2 D-Bus objects, releases the bus name, and releases screensaver inhibition.
+              └── Web: Resets `navigator.mediaSession.playbackState = 'none'`, clears metadata/position/handlers, and releases the wake lock.
 ```
 
 ---
@@ -110,7 +110,7 @@ App Playback Stop / Teardown
 - **macOS Execution**:
   - Shares the Darwin Swift source tree with iOS (`sharedDarwinSource: true`).
   - Implements power management via `IOKit`: `setBackgroundKeepAlive(true)` creates an `IOPMAssertion` of type `kIOPMAssertionTypePreventUserIdleSystemSleep`, preventing the Mac from entering idle sleep while casting or streaming off-device.
-- **Remote Commands**: Registers event targets on `MPRemoteCommandCenter` (play, pause, stop, togglePlayPause, skipToNext, skipToPrevious, seekTo, skipForward, skipBackward, changePlaybackPosition, shuffle, repeat) and maps them to Flutter event sink calls.
+- **Remote Commands**: Registers event targets on `MPRemoteCommandCenter` (`playCommand`, `pauseCommand`, `stopCommand`, `nextTrackCommand`, `previousTrackCommand`, `skipForwardCommand`, `skipBackwardCommand`, `changePlaybackPositionCommand`, `changeShuffleModeCommand`, `changeRepeatModeCommand`) and maps them to Flutter event sink calls.
 
 ### Windows: WinRT SystemMediaTransportControls (SMTC)
 
@@ -137,8 +137,8 @@ App Playback Stop / Teardown
     - `org.mpris.MediaPlayer2.Player`: Playback methods (`Play`, `Pause`, `PlayPause`, `Stop`, `Next`, `Previous`, `Seek`, `SetPosition`) and properties (`PlaybackStatus`, `Metadata`, `Position`, `Rate`, `LoopStatus`, `Shuffle`, `Volume`).
 - **App Identity**:
   - `setAppId(appId, displayName: ...)` sets `DesktopEntry` to `appId` as given, and updates `Identity` to `displayName` when provided. Without a `displayName`, `Identity` falls back to the process name, not to `appId`.
-- **Property Change Notifications**:
-  - Emits `org.freedesktop.DBus.Properties.PropertiesChanged` signals whenever metadata, playback status, rate, loop status, or volume changes.
+- **Property & Seek Notifications**:
+  - Emits `org.freedesktop.DBus.Properties.PropertiesChanged` signals whenever metadata, playback status, rate, loop status, shuffle state, or action capability flags (`CanPlay`, `CanPause`, `CanSeek`, `CanGoNext`, `CanGoPrevious`) change, and emits `Seeked` on position discontinuities or disabled-seek snapback.
 - **Event Dispatch**:
   - Incoming method calls from MPRIS clients (`playerctl`, GNOME Shell, KDE plasma media controller) are routed to the Flutter event sink.
 - **Deactivation**:

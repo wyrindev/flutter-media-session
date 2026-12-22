@@ -130,6 +130,8 @@ void main() {
 
     test('FlutterMediaSession.setActionLayout calls platform instance',
         () async {
+      final previous = FlutterMediaSessionPlatform.instance;
+      addTearDown(() => FlutterMediaSessionPlatform.instance = previous);
       final mock = MockPlatform();
       FlutterMediaSessionPlatform.instance = mock;
 

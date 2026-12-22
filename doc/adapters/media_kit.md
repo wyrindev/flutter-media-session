@@ -51,6 +51,7 @@ class MediaKitMediaSessionAdapter implements MediaSessionAdapter {
       _syncPlaybackState();
     }));
     _subscriptions.add(player.stream.rate.listen((_) => _syncPlaybackState()));
+    _subscriptions.add(player.stream.playlistMode.listen((_) => _syncPlaybackState()));
     _subscriptions.add(player.stream.buffer.listen((_) => _syncPlaybackState(syncActions: false)));
     _subscriptions.add(player.stream.playlist.listen((_) {
       _syncMetadata();
@@ -218,7 +219,7 @@ class MediaKitMediaSessionAdapter implements MediaSessionAdapter {
               ? PlaylistMode.loop
               : (player.state.playlistMode == PlaylistMode.loop ? PlaylistMode.single : PlaylistMode.none);
           await player.setPlaylistMode(nextMode);
-          _syncAvailableActions();
+          _syncPlaybackState();
           break;
       }
     } catch (e) {

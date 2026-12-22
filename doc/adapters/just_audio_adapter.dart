@@ -40,6 +40,10 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
       _syncPlaybackState();
     }));
     _subscriptions.add(player.speedStream.listen((_) => _syncPlaybackState()));
+    _subscriptions
+        .add(player.loopModeStream.listen((_) => _syncPlaybackState()));
+    _subscriptions.add(
+        player.shuffleModeEnabledStream.listen((_) => _syncPlaybackState()));
     _subscriptions.add(player.bufferedPositionStream
         .listen((_) => _syncPlaybackState(syncActions: false)));
     _subscriptions.add(player.sequenceStateStream.listen((_) {
@@ -227,14 +231,14 @@ class JustAudioMediaSessionAdapter implements MediaSessionAdapter {
           break;
         case 'shuffle':
           await player.setShuffleModeEnabled(!player.shuffleModeEnabled);
-          _syncAvailableActions();
+          _syncPlaybackState();
           break;
         case 'repeat':
           LoopMode nextMode = player.loopMode == LoopMode.off
               ? LoopMode.all
               : (player.loopMode == LoopMode.all ? LoopMode.one : LoopMode.off);
           await player.setLoopMode(nextMode);
-          _syncAvailableActions();
+          _syncPlaybackState();
           break;
       }
     } catch (e) {

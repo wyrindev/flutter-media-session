@@ -135,7 +135,8 @@ class FlutterMediaSession {
   ///
   /// On Android, this starts the foreground media service and automatically
   /// requests notification permissions if required.
-  /// On Windows and Web, it initializes the system media transport controls.
+  /// On iOS, macOS, Windows, Linux, and Web, it initializes the native or
+  /// browser media session controls.
   Future<void> activate() async {
     if (defaultTargetPlatform == TargetPlatform.android) {
       // Unify lifecycle by automatically requesting permissions when activating on Android
@@ -227,7 +228,7 @@ class FlutterMediaSession {
   /// Opts the session into a background keep-alive. Defaults to `false`.
   ///
   /// While enabled, the platform holds available keep-alive primitives
-  /// (wake lock on Android, prevent-sleep on macOS/Windows, screen wake lock on Web)
+  /// (wake lock on Android, prevent-sleep on macOS/Windows/Linux, screen wake lock on Web)
   /// for the lifetime of the session.
   ///
   /// Use this to keep a backgrounded session alive when audio is rendered off-device,
