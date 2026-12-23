@@ -92,6 +92,8 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
   final _positionController = StreamController<Duration>.broadcast();
   final _durationController = StreamController<Duration?>.broadcast();
   final _speedController = StreamController<double>.broadcast();
+  final _loopModeController = StreamController<LoopMode>.broadcast();
+  final _shuffleModeController = StreamController<bool>.broadcast();
   final _bufferedPositionController = StreamController<Duration>.broadcast();
   final _sequenceStateController = StreamController<SequenceState?>.broadcast();
 
@@ -144,6 +146,10 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
   Stream<Duration?> get durationStream => _durationController.stream;
   @override
   Stream<double> get speedStream => _speedController.stream;
+  @override
+  Stream<LoopMode> get loopModeStream => _loopModeController.stream;
+  @override
+  Stream<bool> get shuffleModeEnabledStream => _shuffleModeController.stream;
   @override
   Stream<Duration> get bufferedPositionStream =>
       _bufferedPositionController.stream;
@@ -212,12 +218,14 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
   Future<void> setShuffleModeEnabled(bool enabled) async {
     calls.add('setShuffleModeEnabled_$enabled');
     _shuffle = enabled;
+    _shuffleModeController.add(enabled);
   }
 
   @override
   Future<void> setLoopMode(LoopMode loopMode) async {
     calls.add('setLoopMode_$loopMode');
     _loop = loopMode;
+    _loopModeController.add(loopMode);
   }
 
   @override
@@ -232,6 +240,8 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
     _positionController.close();
     _durationController.close();
     _speedController.close();
+    _loopModeController.close();
+    _shuffleModeController.close();
     _bufferedPositionController.close();
     _sequenceStateController.close();
   }
@@ -265,6 +275,7 @@ class FakeMediaKitPlayer extends Fake implements mk.Player {
   final _positionController = StreamController<Duration>.broadcast();
   final _durationController = StreamController<Duration>.broadcast();
   final _rateController = StreamController<double>.broadcast();
+  final _playlistModeController = StreamController<mk.PlaylistMode>.broadcast();
   final _bufferController = StreamController<Duration>.broadcast();
   final _playlistController = StreamController<mk.Playlist>.broadcast();
 
@@ -342,6 +353,7 @@ class FakeMediaKitPlayer extends Fake implements mk.Player {
   Future<void> setPlaylistMode(mk.PlaylistMode playlistMode) async {
     calls.add('setPlaylistMode_$playlistMode');
     _playerState.playlistMode = playlistMode;
+    _playlistModeController.add(playlistMode);
   }
 
   @override
@@ -357,6 +369,7 @@ class FakeMediaKitPlayer extends Fake implements mk.Player {
     _positionController.close();
     _durationController.close();
     _rateController.close();
+    _playlistModeController.close();
     _bufferController.close();
     _playlistController.close();
   }
@@ -374,6 +387,9 @@ class FakePlayerStreams extends Fake implements mk.PlayerStream {
   Stream<Duration> get duration => _player._durationController.stream;
   @override
   Stream<double> get rate => _player._rateController.stream;
+  @override
+  Stream<mk.PlaylistMode> get playlistMode =>
+      _player._playlistModeController.stream;
   @override
   Stream<Duration> get buffer => _player._bufferController.stream;
   @override
@@ -458,6 +474,17 @@ void main() {
           const MediaAction('seekTo', seekPosition: Duration(seconds: 90)));
       await Future.delayed(Duration.zero);
       expect(player.calls.contains('seek_90000'), true);
+
+      // Shuffle and repeat while paused sync PlaybackState immediately
+      await player.pause();
+      fakePlatform.actionController.add(MediaAction.shuffle);
+      await Future.delayed(Duration.zero);
+      expect(fakePlatform.playbackStateUpdates.last.shuffleModeEnabled, isTrue);
+
+      fakePlatform.actionController.add(MediaAction.repeat);
+      await Future.delayed(Duration.zero);
+      expect(fakePlatform.playbackStateUpdates.last.repeatMode,
+          MediaRepeatMode.all);
     });
   });
 
@@ -524,6 +551,44 @@ void main() {
           const MediaAction('seekTo', seekPosition: Duration(seconds: 120)));
       await Future.delayed(Duration.zero);
       expect(player.calls.contains('seek_120000'), true);
+
+      // Repeat while paused syncs PlaybackState immediately
+      await player.pause();
+      fakePlatform.actionController.add(MediaAction.repeat);
+      await Future.delayed(Duration.zero);
+      expect(fakePlatform.playbackStateUpdates.last.repeatMode,
+          MediaRepeatMode.all);
+    });
+
+    test(
+        'Skips action re-declaration on position ticks but updates on playlist change',
+        () async {
+      session.bind(adapter);
+      final countAfterBind = fakePlatform.availableActionsUpdates.length;
+
+      player.setPosition(const Duration(seconds: 5));
+      player.setBufferedPosition(const Duration(seconds: 20));
+      await Future.delayed(Duration.zero);
+      expect(fakePlatform.availableActionsUpdates.length, countAfterBind);
+
+      player.setPlaylist(mk.Playlist(
+        [
+          mk.Media('https://example.com/1.mp3'),
+          mk.Media('https://example.com/2.mp3')
+        ],
+        index: 1,
+      ));
+      await Future.delayed(Duration.zero);
+      expect(
+        fakePlatform.availableActionsUpdates.last!
+            .contains(MediaAction.skipToPrevious),
+        isTrue,
+      );
+      expect(
+        fakePlatform.availableActionsUpdates.last!
+            .contains(MediaAction.skipToNext),
+        isFalse,
+      );
     });
   });
 }

@@ -33,10 +33,36 @@ static FlMethodResponse* activate(FlutterMediaSessionPlugin* self) {
   return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
 }
 
+/// Releases the screensaver/idle inhibit acquired by setBackgroundKeepAlive.
+static void release_screensaver_inhibit(FlutterMediaSessionPlugin* self) {
+  if (self->screensaver_inhibit_cookie == 0) return;
+
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GDBusConnection) connection =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
+  if (connection && !error) {
+    g_dbus_connection_call_sync(
+        connection,
+        "org.freedesktop.ScreenSaver",
+        "/org/freedesktop/ScreenSaver",
+        "org.freedesktop.ScreenSaver",
+        "UnInhibit",
+        g_variant_new("(u)", self->screensaver_inhibit_cookie),
+        nullptr,
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        nullptr,
+        nullptr);
+  }
+  self->screensaver_inhibit_cookie = 0;
+}
+
 static FlMethodResponse* deactivate(FlutterMediaSessionPlugin* self) {
   if (self->mpris_player) {
     self->mpris_player->Deactivate();
   }
+  // The keep-alive inhibit outlives the MPRIS objects otherwise.
+  release_screensaver_inhibit(self);
   return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
 }
 
@@ -81,11 +107,15 @@ static FlMethodResponse* update_metadata(FlutterMediaSessionPlugin* self,
                           g_variant_new_strv(album_artists, 1));
   }
 
+  int64_t duration_us = 0;
   FlValue* duration_val = fl_value_lookup_string(args, "durationMs");
   if (duration_val && fl_value_get_type(duration_val) == FL_VALUE_TYPE_INT) {
-    int64_t duration_us = fl_value_get_int(duration_val) * 1000;
-    g_variant_builder_add(&builder, "{sv}", "mpris:length",
-                          g_variant_new_int64(duration_us));
+    const int64_t duration_ms = fl_value_get_int(duration_val);
+    if (duration_ms > 0) {
+      duration_us = duration_ms * 1000;
+      g_variant_builder_add(&builder, "{sv}", "mpris:length",
+                            g_variant_new_int64(duration_us));
+    }
   }
 
   FlValue* artwork_val = fl_value_lookup_string(args, "artworkUri");
@@ -95,7 +125,7 @@ static FlMethodResponse* update_metadata(FlutterMediaSessionPlugin* self,
   }
 
   GVariant* metadata_dict = g_variant_builder_end(&builder);
-  self->mpris_player->UpdateMetadata(metadata_dict);
+  self->mpris_player->UpdateMetadata(metadata_dict, duration_us);
 
   return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
 }
@@ -112,7 +142,9 @@ static FlMethodResponse* update_playback_state(FlutterMediaSessionPlugin* self,
     std::string s = fl_value_get_string(status_val);
     if (s == "playing") {
       status = "Playing";
-    } else if (s == "paused") {
+    } else if (s == "paused" || s == "buffering") {
+      // Keep MPRIS active as "Paused" while buffering so transient buffering
+      // transitions do not drop desktop controls to "Stopped".
       status = "Paused";
     } else {
       status = "Stopped";
@@ -127,20 +159,34 @@ static FlMethodResponse* update_playback_state(FlutterMediaSessionPlugin* self,
 
   double speed = 1.0;
   FlValue* speed_val = fl_value_lookup_string(args, "speed");
-  if (speed_val && fl_value_get_type(speed_val) == FL_VALUE_TYPE_FLOAT) {
-    speed = fl_value_get_float(speed_val);
+  if (speed_val) {
+    if (fl_value_get_type(speed_val) == FL_VALUE_TYPE_FLOAT) {
+      speed = fl_value_get_float(speed_val);
+    } else if (fl_value_get_type(speed_val) == FL_VALUE_TYPE_INT) {
+      speed = static_cast<double>(fl_value_get_int(speed_val));
+    }
   }
 
   std::string repeat_mode = "None";
   FlValue* repeat_val = fl_value_lookup_string(args, "repeatMode");
-  if (repeat_val && fl_value_get_type(repeat_val) == FL_VALUE_TYPE_STRING) {
-    std::string r = fl_value_get_string(repeat_val);
-    if (r == "one") {
-      repeat_mode = "Track";
-    } else if (r == "all") {
-      repeat_mode = "Playlist";
-    } else {
-      repeat_mode = "None";
+  if (repeat_val) {
+    const FlValueType type = fl_value_get_type(repeat_val);
+    if (type == FL_VALUE_TYPE_INT) {
+      // PlaybackState.toJson sends MediaRepeatMode.index: 1 = all, 2 = one.
+      const int64_t r = fl_value_get_int(repeat_val);
+      if (r == 2) {
+        repeat_mode = "Track";
+      } else if (r == 1) {
+        repeat_mode = "Playlist";
+      }
+    } else if (type == FL_VALUE_TYPE_STRING) {
+      // Older/alternative payloads sent the mode name.
+      std::string r = fl_value_get_string(repeat_val);
+      if (r == "one") {
+        repeat_mode = "Track";
+      } else if (r == "all") {
+        repeat_mode = "Playlist";
+      }
     }
   }
 
@@ -162,7 +208,11 @@ static FlMethodResponse* update_available_actions(FlutterMediaSessionPlugin* sel
   }
 
   std::unordered_set<std::string> actions;
-  if (args && fl_value_get_type(args) == FL_VALUE_TYPE_LIST) {
+  if (args == nullptr || fl_value_get_type(args) == FL_VALUE_TYPE_NULL) {
+    // null means "all supported actions", as on the other platforms.
+    actions = {"play", "pause", "seekTo", "skipToNext", "skipToPrevious",
+               "shuffle", "repeat"};
+  } else if (fl_value_get_type(args) == FL_VALUE_TYPE_LIST) {
     size_t length = fl_value_get_length(args);
     for (size_t i = 0; i < length; ++i) {
       FlValue* item = fl_value_get_list_value(args, i);
@@ -297,23 +347,7 @@ static void flutter_media_session_plugin_dispose(GObject* object) {
   FlutterMediaSessionPlugin* self = FLUTTER_MEDIA_SESSION_PLUGIN(object);
 
   if (self->screensaver_inhibit_cookie != 0) {
-    g_autoptr(GError) error = nullptr;
-    g_autoptr(GDBusConnection) connection = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
-    if (connection && !error) {
-      g_dbus_connection_call_sync(
-          connection,
-          "org.freedesktop.ScreenSaver",
-          "/org/freedesktop/ScreenSaver",
-          "org.freedesktop.ScreenSaver",
-          "UnInhibit",
-          g_variant_new("(u)", self->screensaver_inhibit_cookie),
-          nullptr,
-          G_DBUS_CALL_FLAGS_NONE,
-          -1,
-          nullptr,
-          nullptr);
-    }
-    self->screensaver_inhibit_cookie = 0;
+    release_screensaver_inhibit(self);
   }
 
   self->mpris_player.reset();

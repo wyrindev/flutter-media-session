@@ -18,12 +18,21 @@ class ActionSlotLayout {
   final List<int>? compactActionIndices;
 
   /// Creates a new [ActionSlotLayout] with the specified [slots] list.
+  ///
+  /// [slots] holds at most 5 actions and [compactActionIndices] at most 3
+  /// indices (the limits of the Android notification / compact view). Longer
+  /// lists are not rejected at runtime for backwards compatibility, but are
+  /// truncated by the platform.
   const ActionSlotLayout(
     this.slots, {
     this.compactActionIndices,
   });
 
   /// Creates an [ActionSlotLayout] from a map of slot indices to [MediaAction].
+  ///
+  /// Entries are ordered by their key, so the resulting [slots] list is
+  /// compacted: with a sparse map such as `{0: a, 2: b}`, `b` ends up at index
+  /// 1. [compactActionIndices] refer to the resulting list.
   factory ActionSlotLayout.fromMap(
     Map<int, MediaAction> map, {
     List<int>? compactActionIndices,
@@ -39,7 +48,9 @@ class ActionSlotLayout {
   /// Preset for modern symmetrical layout:
   /// `[left (custom1), skipPrevious, playPause, skipNext, right (custom2)]`.
   ///
-  /// Default compact indices are the center controls `[1, 2, 3]`.
+  /// Default compact indices are the center controls (the positions of
+  /// `skipPrevious`, `playPause` and `skipNext` in the resulting list, so
+  /// `[1, 2, 3]` when [left] is set and `[0, 1, 2]` when it is not).
   factory ActionSlotLayout.symmetrical({
     MediaAction? left,
     MediaAction skipPrevious = MediaAction.skipToPrevious,
@@ -48,29 +59,20 @@ class ActionSlotLayout {
     MediaAction? right,
     List<int>? compactActionIndices,
   }) {
-    final list = <MediaAction>[
-      if (left != null) left,
-      skipPrevious,
-      playPause,
-      skipNext,
-      if (right != null) right,
-    ];
-
-    List<int>? defaultCompact;
-    if (compactActionIndices == null) {
-      final prevIndex = list.indexOf(skipPrevious);
-      final playIndex = list.indexOf(playPause);
-      final nextIndex = list.indexOf(skipNext);
-      defaultCompact = [
-        if (prevIndex != -1) prevIndex,
-        if (playIndex != -1) playIndex,
-        if (nextIndex != -1) nextIndex,
-      ];
-    }
+    final list = <MediaAction>[];
+    if (left != null) list.add(left);
+    final prevIndex = list.length;
+    list.add(skipPrevious);
+    final playIndex = list.length;
+    list.add(playPause);
+    final nextIndex = list.length;
+    list.add(skipNext);
+    if (right != null) list.add(right);
 
     return ActionSlotLayout(
       list,
-      compactActionIndices: compactActionIndices ?? defaultCompact,
+      compactActionIndices:
+          compactActionIndices ?? [prevIndex, playIndex, nextIndex],
     );
   }
 
@@ -94,21 +96,9 @@ class ActionSlotLayout {
       if (custom2 != null) custom2,
     ];
 
-    List<int>? defaultCompact;
-    if (compactActionIndices == null) {
-      final prevIndex = list.indexOf(skipPrevious);
-      final playIndex = list.indexOf(playPause);
-      final nextIndex = list.indexOf(skipNext);
-      defaultCompact = [
-        if (prevIndex != -1) prevIndex,
-        if (playIndex != -1) playIndex,
-        if (nextIndex != -1) nextIndex,
-      ];
-    }
-
     return ActionSlotLayout(
       list,
-      compactActionIndices: compactActionIndices ?? defaultCompact,
+      compactActionIndices: compactActionIndices ?? const [0, 1, 2],
     );
   }
 

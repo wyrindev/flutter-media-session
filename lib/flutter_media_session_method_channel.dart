@@ -77,6 +77,12 @@ class MethodChannelFlutterMediaSession extends FlutterMediaSessionPlatform {
   @override
   Future<void> setAppId(String id,
       {String? displayName, String? iconPath}) async {
+    // Only Windows (AUMID) and Linux (MPRIS DesktopEntry/Identity) use it; the
+    // other platforms have no handler for it and would throw.
+    if (defaultTargetPlatform != TargetPlatform.windows &&
+        defaultTargetPlatform != TargetPlatform.linux) {
+      return;
+    }
     await methodChannel.invokeMethod('setAppId', {
       'id': id,
       if (displayName != null) 'displayName': displayName,
@@ -170,30 +176,39 @@ class MethodChannelFlutterMediaSession extends FlutterMediaSessionPlatform {
     }
   }
 
+  Stream<MediaAction>? _mediaActions;
+
   /// A broadcast stream of media actions received from the native platform event channel.
+  ///
+  /// Cached so every listener shares one native subscription: platform-side
+  /// stream handlers hold a single event sink, so a second subscription would
+  /// replace the first one and leave it without events.
   @override
   Stream<MediaAction> get onMediaAction {
-    return eventChannel.receiveBroadcastStream().map((event) {
-      if (event is Map) {
-        final action = event['action'] as String;
-        final args = event['args'];
-        final positionMs = event['positionMs'];
-        if (action == 'seekTo') {
-          final seekNum =
-              (args is num) ? args : (positionMs is num ? positionMs : null);
-          if (seekNum != null) {
-            return MediaAction(
-              action,
-              seekPosition: Duration(milliseconds: seekNum.toInt()),
-            );
-          }
+    return _mediaActions ??=
+        eventChannel.receiveBroadcastStream().map(_parseEvent);
+  }
+
+  static MediaAction _parseEvent(Object? event) {
+    if (event is Map) {
+      final action = event['action'] as String;
+      final args = event['args'];
+      final positionMs = event['positionMs'];
+      if (action == 'seekTo') {
+        final seekNum =
+            (args is num) ? args : (positionMs is num ? positionMs : null);
+        if (seekNum != null) {
+          return MediaAction(
+            action,
+            seekPosition: Duration(milliseconds: seekNum.toInt()),
+          );
         }
-        return MediaAction(
-          action,
-          customExtras: args is Map ? Map<String, dynamic>.from(args) : null,
-        );
       }
-      return MediaAction(event as String);
-    });
+      return MediaAction(
+        action,
+        customExtras: args is Map ? Map<String, dynamic>.from(args) : null,
+      );
+    }
+    return MediaAction(event as String);
   }
 }

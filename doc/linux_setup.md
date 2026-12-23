@@ -76,13 +76,13 @@ Future<void> main() async {
 
 | MPRIS Property | Flutter source |
 | :--- | :--- |
-| `PlaybackStatus` | `PlaybackState.status` → `"Playing"` / `"Paused"` / `"Stopped"` |
-| `Position` | `PlaybackState.position` (converted to microseconds) |
-| `Rate` | `PlaybackState.speed` |
-| `LoopStatus` | `PlaybackState.repeatMode` → `"None"` / `"Track"` / `"Playlist"` |
-| `Shuffle` | `PlaybackState.shuffleModeEnabled` |
+| `PlaybackStatus` | `PlaybackState.status` → `"Playing"` (`playing`), `"Paused"` (`paused` / `buffering`), or `"Stopped"` |
+| `Position` | `PlaybackState.position` (microseconds, interpolated monotonically while playing; jumps emit `Seeked`) |
+| `Rate` | `PlaybackState.speed` (read-only, clamped to a positive rate within `[MinimumRate, MaximumRate]`) |
+| `LoopStatus` | `PlaybackState.repeatMode` → `"None"` / `"Track"` / `"Playlist"` (read-write when `repeat` is enabled) |
+| `Shuffle` | `PlaybackState.shuffleModeEnabled` (read-write when `shuffle` is enabled) |
 | `Metadata` | `MediaMetadata` → `xesam:title`, `xesam:artist`, `xesam:album`, `mpris:artUrl`, `mpris:length`, etc. |
-| `CanPlay` / `CanPause` / `CanSeek` / `CanGoNext` / `CanGoPrevious` | Derived from `updateAvailableActions()` |
+| `CanPlay` / `CanPause` / `CanSeek` / `CanGoNext` / `CanGoPrevious` | Derived from `updateAvailableActions()` (`play` and `pause` are paired) |
 
 ---
 

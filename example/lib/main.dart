@@ -127,6 +127,10 @@ class _PlayerHomeState extends State<PlayerHome> {
 
   String? _loadedUrl;
   Timer? _seekDebounce;
+  Timer? _bufferingTimer;
+  bool _isResuming = false;
+  bool _isReconfiguringAudioContext = false;
+  Future<void>? _audioContextUpdate;
   DateTime _lastSeekTime = DateTime.fromMillisecondsSinceEpoch(0);
   final List<StreamSubscription> _subscriptions = [];
   final List<StreamSubscription> _audioSubscriptions = [];
@@ -237,7 +241,9 @@ class _PlayerHomeState extends State<PlayerHome> {
       if (mounted) {
         setState(() {
           _currentDuration = d;
-          if (d > Duration.zero) _isBuffering = false;
+          if (d > Duration.zero && !_isReconfiguringAudioContext) {
+            _isBuffering = false;
+          }
         });
         _updateAll();
       }
@@ -245,12 +251,13 @@ class _PlayerHomeState extends State<PlayerHome> {
 
     _audioSubscriptions.add(_audioPlayer.onPositionChanged.listen((p) {
       if (mounted) {
-        if (_isDragging) return;
+        if (_isDragging || _isReconfiguringAudioContext) return;
         if (DateTime.now().difference(_lastSeekTime).inMilliseconds < 500) {
           return;
         }
 
         final wasBuffering = _isBuffering;
+        if (!_isSwitchingTrack) _bufferingTimer?.cancel();
         setState(() {
           _position = p;
           if (!_isSwitchingTrack) _isBuffering = false;
@@ -268,6 +275,7 @@ class _PlayerHomeState extends State<PlayerHome> {
     }));
 
     _audioSubscriptions.add(_audioPlayer.onPlayerStateChanged.listen((state) {
+      if (_isReconfiguringAudioContext) return;
       final start = _pendingStart;
       if (state == PlayerState.playing && start != null) {
         _pendingStart = null;
@@ -278,7 +286,9 @@ class _PlayerHomeState extends State<PlayerHome> {
         });
       }
       if (mounted) {
+        _bufferingTimer?.cancel();
         setState(() {
+          _isResuming = false;
           if (state == PlayerState.playing) {
             _status = PlaybackStatus.playing;
             _isBuffering = _currentDuration == Duration.zero;
@@ -308,14 +318,120 @@ class _PlayerHomeState extends State<PlayerHome> {
         audioFocus: _handlesInterruptions
             ? AndroidAudioFocus.none
             : AndroidAudioFocus.gain,
-        contentType: _pauseWhenDucked
-            ? AndroidContentType.speech
-            : AndroidContentType.music,
       ),
     );
-    for (final player in _players) {
-      await player.setAudioContext(context);
+
+    final activePlayer = _audioPlayer;
+    final otherPlayer = _players[(_currentPlayerIndex + 1) % 2];
+
+    // Release any native MediaPlayer on the standby instance first so
+    // audioplayers_android does not call stop() in an invalid state (error -38).
+    if (otherPlayer.source != null) {
+      await otherPlayer.stop().catchError((_) {});
     }
+    await otherPlayer.setAudioContext(context);
+
+    final loadedUrl = _loadedUrl;
+    final hasLoadedTrack = loadedUrl != null && activePlayer.source != null;
+    if (!hasLoadedTrack) {
+      await activePlayer.setAudioContext(context);
+      return;
+    }
+
+    // audioplayers_android's updateAudioContext() stops and resets an active
+    // MediaPlayer without preserving its position. Stop cleanly, apply the new
+    // context, and reload at the saved position so playback does not restart
+    // from 00:00.
+    final wasPlaying = _status == PlaybackStatus.playing;
+    final savedPos = (await activePlayer.getCurrentPosition()) ?? _position;
+    final versionAtStart = _trackVersion;
+
+    _isReconfiguringAudioContext = true;
+    if (mounted && wasPlaying) {
+      setState(() {
+        _position = savedPos;
+        _isBuffering = true;
+      });
+      _updatePlayback();
+    }
+    try {
+      await activePlayer.stop();
+      await activePlayer.setAudioContext(context);
+      if (!mounted || _trackVersion != versionAtStart) return;
+      if (wasPlaying) {
+        await activePlayer.play(
+          UrlSource(loadedUrl),
+          position: savedPos > Duration.zero ? savedPos : null,
+        );
+      } else {
+        await activePlayer.setSource(UrlSource(loadedUrl));
+        if (savedPos > Duration.zero) {
+          await activePlayer.seek(savedPos);
+        }
+      }
+      if (mounted && _trackVersion == versionAtStart) {
+        setState(() {
+          _position = savedPos;
+          _lastSeekTime = DateTime.now();
+          _isBuffering = false;
+        });
+        _updatePlayback();
+      }
+    } catch (e) {
+      debugPrint('AudioContext update error: $e');
+      if (mounted && _trackVersion == versionAtStart) {
+        _handleError();
+      }
+    } finally {
+      _isReconfiguringAudioContext = false;
+    }
+  }
+
+  Future<void> _setHandlesInterruptions(bool val) async {
+    if (_handlesInterruptions == val) return;
+    setState(() => _handlesInterruptions = val);
+    final previous = _audioContextUpdate;
+    final task = _reconfigureInterruptions(previous);
+    _audioContextUpdate = task;
+    await task;
+  }
+
+  Future<void> _reconfigureInterruptions(Future<void>? previous) async {
+    if (previous != null) {
+      try {
+        await previous;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    final enabled = _handlesInterruptions;
+    if (!enabled) {
+      // Drop the plugin's focus request before audioplayers takes it back.
+      await _plugin.setAutoHandleInterruptions(
+        false,
+        pauseWhenDucked: _pauseWhenDucked,
+      );
+    }
+    await _applyPlayerAudioContext();
+    if (!mounted) return;
+    if (enabled == _handlesInterruptions && enabled) {
+      // Request focus in the plugin after audioplayers has released its own.
+      await _plugin.setAutoHandleInterruptions(
+        true,
+        pauseWhenDucked: _pauseWhenDucked,
+      );
+    }
+  }
+
+  Future<void> _setPauseWhenDucked(bool val) async {
+    if (_pauseWhenDucked == val) return;
+    setState(() => _pauseWhenDucked = val);
+    // Only the plugin's AudioFocusRequest needs CONTENT_TYPE_SPEECH /
+    // willPauseWhenDucked; calling audioplayers' setAudioContext here would
+    // needlessly stop and re-prepare the active MediaPlayer.
+    await _plugin.setAutoHandleInterruptions(
+      _handlesInterruptions,
+      pauseWhenDucked: val,
+    );
   }
 
   /// The demo media library: a "Demo library" folder holding the playlist.
@@ -472,11 +588,16 @@ class _PlayerHomeState extends State<PlayerHome> {
 
   Future<void> _deactivate() async {
     _seekDebounce?.cancel();
+    _bufferingTimer?.cancel();
+    _isResuming = false;
     _positionSyncTimer?.cancel();
     await _plugin.setBackgroundKeepAlive(false);
+    await _plugin.setAutoHandleInterruptions(false);
     _plugin.unbind();
     await _plugin.deactivate();
-    await _audioPlayer.stop();
+    for (final p in _players) {
+      await p.stop().catchError((_) {});
+    }
     setState(() {
       _active = false;
       _status = PlaybackStatus.idle;
@@ -484,9 +605,11 @@ class _PlayerHomeState extends State<PlayerHome> {
       _position = Duration.zero;
       _isSwitchingTrack = false;
       _handlesInterruptions = false;
+      _pauseWhenDucked = false;
       _backgroundKeepAlive = false;
       _loadedUrl = null;
     });
+    await _applyPlayerAudioContext();
   }
 
   void handleSeekAction(Duration newPosition) {
@@ -537,27 +660,46 @@ class _PlayerHomeState extends State<PlayerHome> {
   }
 
   Future<void> _play() async {
+    if (_isResuming) return;
     final bool wasError = _hasError;
-    setState(() {
-      _hasError = false;
-      if (_status != PlaybackStatus.playing) _isBuffering = true;
-    });
-    _updatePlayback(); // Ensure buffering state is sent immediately
+    final bool needsLoad =
+        wasError || _loadedUrl != current.url || _audioPlayer.source == null;
+    _bufferingTimer?.cancel();
+    if (needsLoad || _currentDuration <= Duration.zero) {
+      setState(() {
+        _hasError = false;
+        if (_status != PlaybackStatus.playing) _isBuffering = true;
+      });
+      _updatePlayback(); // Ensure buffering state is sent immediately
+    } else {
+      setState(() {
+        _hasError = false;
+        _isResuming = true;
+      });
+      // Delay entering buffering on resume so a fast async resume() doesn't
+      // flash the progress slider into a loading indicator for a single frame.
+      _bufferingTimer = Timer(const Duration(milliseconds: 120), () {
+        if (mounted && _isResuming && _status != PlaybackStatus.playing) {
+          setState(() => _isBuffering = true);
+          _updatePlayback();
+        }
+      });
+    }
     try {
-      if (wasError ||
-          _loadedUrl != current.url ||
-          _audioPlayer.source == null) {
+      if (needsLoad) {
         _loadedUrl = current.url;
         await _attemptPlay();
       } else {
         await _audioPlayer.resume();
       }
     } catch (e) {
+      _bufferingTimer?.cancel();
       debugPrint("Play error: $e");
       if (e.toString().contains('AbortError') ||
           e.toString().contains('interrupted')) {
         if (mounted) {
           setState(() {
+            _isResuming = false;
             _isBuffering = false;
             if (_status == PlaybackStatus.playing) {
               _status = PlaybackStatus.paused;
@@ -568,10 +710,18 @@ class _PlayerHomeState extends State<PlayerHome> {
         return;
       }
       _handleError();
+    } finally {
+      if (mounted && _isResuming) {
+        setState(() => _isResuming = false);
+      } else {
+        _isResuming = false;
+      }
     }
   }
 
   Future<void> _pause() async {
+    _bufferingTimer?.cancel();
+    _isResuming = false;
     try {
       await _audioPlayer.pause();
       final pos = await _audioPlayer.getCurrentPosition();
@@ -628,14 +778,15 @@ class _PlayerHomeState extends State<PlayerHome> {
       _isShuffle = !_isShuffle;
     });
     _updateAvailableActions();
+    _updatePlayback();
   }
 
   void _toggleRepeat() {
     setState(() {
       if (_repeatMode == 0) {
-        _repeatMode = 2; // Repeat One
-      } else if (_repeatMode == 2) {
         _repeatMode = 1; // Repeat All
+      } else if (_repeatMode == 1) {
+        _repeatMode = 2; // Repeat One
       } else {
         _repeatMode = 0; // Off
       }
@@ -686,6 +837,8 @@ class _PlayerHomeState extends State<PlayerHome> {
     }
 
     _seekDebounce?.cancel();
+    _bufferingTimer?.cancel();
+    _isResuming = false;
     // Use ping-pong players to avoid Windows Media Foundation bugs where the old source
     // gets accidentally resumed for a split second during rapid track switches.
     final oldPlayer = _audioPlayer;
@@ -732,6 +885,8 @@ class _PlayerHomeState extends State<PlayerHome> {
   }
 
   Future<void> _replayTrack() async {
+    _bufferingTimer?.cancel();
+    _isResuming = false;
     setState(() {
       _position = Duration.zero;
       _isBuffering = true;
@@ -747,6 +902,8 @@ class _PlayerHomeState extends State<PlayerHome> {
   }
 
   void _handleError() {
+    _bufferingTimer?.cancel();
+    _isResuming = false;
     if (!mounted) return;
     setState(() {
       _hasError = true;
@@ -780,6 +937,7 @@ class _PlayerHomeState extends State<PlayerHome> {
     }
     _audioSubscriptions.clear();
     _seekDebounce?.cancel();
+    _bufferingTimer?.cancel();
     _positionSyncTimer?.cancel();
     for (final p in _players) {
       p.dispose();
@@ -878,20 +1036,10 @@ class _PlayerHomeState extends State<PlayerHome> {
                               shuffleAction: _shuffleAction,
                               repeatAction: _repeatAction,
                               handlesInterruptions: _handlesInterruptions,
-                              onHandleInterruptionsChanged: (val) {
-                                setState(() => _handlesInterruptions = val);
-                                _plugin.setAutoHandleInterruptions(val,
-                                    pauseWhenDucked: _pauseWhenDucked);
-                                _applyPlayerAudioContext();
-                              },
+                              onHandleInterruptionsChanged:
+                                  _setHandlesInterruptions,
                               pauseWhenDucked: _pauseWhenDucked,
-                              onPauseWhenDuckedChanged: (val) {
-                                setState(() => _pauseWhenDucked = val);
-                                _plugin.setAutoHandleInterruptions(
-                                    _handlesInterruptions,
-                                    pauseWhenDucked: val);
-                                _applyPlayerAudioContext();
-                              },
+                              onPauseWhenDuckedChanged: _setPauseWhenDucked,
                               backgroundKeepAlive: _backgroundKeepAlive,
                               onBackgroundKeepAliveChanged: (val) {
                                 setState(() => _backgroundKeepAlive = val);
@@ -956,20 +1104,9 @@ class _PlayerHomeState extends State<PlayerHome> {
                       shuffleAction: _shuffleAction,
                       repeatAction: _repeatAction,
                       handlesInterruptions: _handlesInterruptions,
-                      onHandleInterruptionsChanged: (val) {
-                        setState(() => _handlesInterruptions = val);
-                        _plugin.setAutoHandleInterruptions(val,
-                            pauseWhenDucked: _pauseWhenDucked);
-                        _applyPlayerAudioContext();
-                      },
+                      onHandleInterruptionsChanged: _setHandlesInterruptions,
                       pauseWhenDucked: _pauseWhenDucked,
-                      onPauseWhenDuckedChanged: (val) {
-                        setState(() => _pauseWhenDucked = val);
-                        _plugin.setAutoHandleInterruptions(
-                            _handlesInterruptions,
-                            pauseWhenDucked: val);
-                        _applyPlayerAudioContext();
-                      },
+                      onPauseWhenDuckedChanged: _setPauseWhenDucked,
                       backgroundKeepAlive: _backgroundKeepAlive,
                       onBackgroundKeepAliveChanged: (val) {
                         setState(() => _backgroundKeepAlive = val);
@@ -1150,7 +1287,7 @@ class _PlayerHomeState extends State<PlayerHome> {
             const SizedBox(width: 6),
             Expanded(
               child: PlayerActionButton(
-                onTap: (_isBuffering || _isSwitchingTrack)
+                onTap: (_isBuffering || _isSwitchingTrack || _isResuming)
                     ? null
                     : () {
                         if (_hasError || _status != PlaybackStatus.playing) {

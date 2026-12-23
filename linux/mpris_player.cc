@@ -1,5 +1,7 @@
 #include "mpris_player.h"
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 
 namespace flutter_media_session {
@@ -41,10 +43,10 @@ const char* kMprisIntrospectionXml =
     "    </signal>"
     "    <property name='PlaybackStatus' type='s' access='read'/>"
     "    <property name='LoopStatus' type='s' access='readwrite'/>"
-    "    <property name='Rate' type='d' access='readwrite'/>"
+    "    <property name='Rate' type='d' access='read'/>"
     "    <property name='Shuffle' type='b' access='readwrite'/>"
     "    <property name='Metadata' type='a{sv}' access='read'/>"
-    "    <property name='Volume' type='d' access='readwrite'/>"
+    "    <property name='Volume' type='d' access='read'/>"
     "    <property name='Position' type='x' access='read'/>"
     "    <property name='MinimumRate' type='d' access='read'/>"
     "    <property name='MaximumRate' type='d' access='read'/>"
@@ -175,6 +177,29 @@ void MprisPlayer::Deactivate() {
     owner_id_ = 0;
   }
 
+  playback_status_ = "Stopped";
+  loop_status_ = "None";
+  rate_ = 1.0;
+  shuffle_ = false;
+  position_us_ = 0;
+  duration_us_ = 0;
+  last_position_update_us_ = 0;
+  can_play_ = true;
+  can_pause_ = true;
+  can_seek_ = true;
+  can_go_next_ = true;
+  can_go_previous_ = true;
+  can_shuffle_ = true;
+  can_repeat_ = true;
+
+  if (metadata_) {
+    g_variant_unref(metadata_);
+  }
+  GVariantBuilder builder;
+  g_variant_builder_init(&builder, G_VARIANT_TYPE("a{sv}"));
+  metadata_ = g_variant_builder_end(&builder);
+  g_variant_ref_sink(metadata_);
+
   is_active_ = false;
 }
 
@@ -262,11 +287,47 @@ void MprisPlayer::EmitPropertiesChanged(const gchar* interface_name,
   }
 }
 
-void MprisPlayer::UpdateMetadata(GVariant* metadata_dict) {
+void MprisPlayer::EmitSeeked(int64_t position_us) {
+  if (!connection_) return;
+
+  GError* error = nullptr;
+  g_dbus_connection_emit_signal(
+      connection_,
+      nullptr,
+      "/org/mpris/MediaPlayer2",
+      "org.mpris.MediaPlayer2.Player",
+      "Seeked",
+      g_variant_new("(x)", position_us),
+      &error);
+
+  if (error) {
+    g_printerr("Failed to emit Seeked signal: %s\n", error->message);
+    g_error_free(error);
+  }
+}
+
+int64_t MprisPlayer::CurrentPositionUs() const {
+  if (playback_status_ != "Playing" || last_position_update_us_ <= 0) {
+    return position_us_;
+  }
+  const int64_t now = g_get_monotonic_time();
+  const int64_t elapsed_us =
+      now >= last_position_update_us_ ? (now - last_position_update_us_) : 0;
+  const double effective_rate = rate_ > 0.0 ? rate_ : 1.0;
+  const int64_t advanced =
+      position_us_ + static_cast<int64_t>(elapsed_us * effective_rate);
+  if (duration_us_ > 0 && advanced > duration_us_) {
+    return duration_us_;
+  }
+  return advanced;
+}
+
+void MprisPlayer::UpdateMetadata(GVariant* metadata_dict, int64_t duration_us) {
   if (metadata_) {
     g_variant_unref(metadata_);
   }
   metadata_ = metadata_dict ? g_variant_ref_sink(metadata_dict) : nullptr;
+  duration_us_ = duration_us > 0 ? duration_us : 0;
 
   if (connection_) {
     GVariantBuilder builder;
@@ -283,9 +344,18 @@ void MprisPlayer::UpdatePlaybackState(const std::string& status,
                                      double speed,
                                      const std::string& repeat_mode,
                                      bool shuffle_enabled) {
+  const int64_t expected_us = CurrentPositionUs();
+  const int64_t new_position_us = position_ms >= 0 ? position_ms * 1000 : 0;
+  const int64_t diff_us = new_position_us >= expected_us
+                              ? (new_position_us - expected_us)
+                              : (expected_us - new_position_us);
+  const bool position_jumped =
+      last_position_update_us_ > 0 && diff_us > 1500 * 1000;
+
   playback_status_ = status;
-  position_us_ = position_ms * 1000;
-  rate_ = speed;
+  position_us_ = new_position_us;
+  last_position_update_us_ = g_get_monotonic_time();
+  rate_ = (std::isfinite(speed) && speed > 0.0) ? speed : 1.0;
   loop_status_ = repeat_mode;
   shuffle_ = shuffle_enabled;
 
@@ -300,17 +370,22 @@ void MprisPlayer::UpdatePlaybackState(const std::string& status,
     g_variant_builder_add(&builder, "{sv}", "Shuffle", g_variant_new_boolean(shuffle_));
 
     EmitPropertiesChanged("org.mpris.MediaPlayer2.Player", &builder);
+    if (position_jumped) {
+      EmitSeeked(position_us_);
+    }
   }
 }
 
 void MprisPlayer::UpdateAvailableActions(const std::unordered_set<std::string>& actions) {
-  can_play_ = actions.find("play") != actions.end();
-  can_pause_ = actions.find("pause") != actions.end();
-  can_seek_ = actions.find("seekTo") != actions.end() ||
-              actions.find("rewind") != actions.end() ||
-              actions.find("fastForward") != actions.end();
+  const bool can_play_pause = actions.find("play") != actions.end() ||
+                              actions.find("pause") != actions.end();
+  can_play_ = can_play_pause;
+  can_pause_ = can_play_pause;
+  can_seek_ = actions.find("seekTo") != actions.end();
   can_go_next_ = actions.find("skipToNext") != actions.end();
   can_go_previous_ = actions.find("skipToPrevious") != actions.end();
+  can_shuffle_ = actions.find("shuffle") != actions.end();
+  can_repeat_ = actions.find("repeat") != actions.end();
 
   if (connection_) {
     GVariantBuilder builder;
@@ -372,20 +447,30 @@ void MprisPlayer::HandleMethodCall(GDBusConnection* connection,
       g_dbus_method_invocation_return_value(invocation, nullptr);
       return;
     } else if (g_strcmp0(method_name, "Seek") == 0) {
-      int64_t offset_us = 0;
-      g_variant_get(parameters, "(x)", &offset_us);
-      int64_t target_ms = (self->position_us_ + offset_us) / 1000;
-      if (target_ms < 0) target_ms = 0;
-      if (self->action_callback_) self->action_callback_("seekTo", target_ms);
+      if (self->can_seek_) {
+        int64_t offset_us = 0;
+        g_variant_get(parameters, "(x)", &offset_us);
+        int64_t target_ms = (self->CurrentPositionUs() + offset_us) / 1000;
+        if (target_ms < 0) target_ms = 0;
+        if (self->action_callback_) self->action_callback_("seekTo", target_ms);
+      } else {
+        // Snap optimistic desktop seek sliders back to the current position.
+        self->EmitSeeked(self->CurrentPositionUs());
+      }
       g_dbus_method_invocation_return_value(invocation, nullptr);
       return;
     } else if (g_strcmp0(method_name, "SetPosition") == 0) {
-      const gchar* track_id = nullptr;
-      int64_t position_us = 0;
-      g_variant_get(parameters, "(&ox)", &track_id, &position_us);
-      int64_t target_ms = position_us / 1000;
-      if (target_ms < 0) target_ms = 0;
-      if (self->action_callback_) self->action_callback_("seekTo", target_ms);
+      if (self->can_seek_) {
+        const gchar* track_id = nullptr;
+        int64_t position_us = 0;
+        g_variant_get(parameters, "(&ox)", &track_id, &position_us);
+        int64_t target_ms = position_us / 1000;
+        if (target_ms < 0) target_ms = 0;
+        if (self->action_callback_) self->action_callback_("seekTo", target_ms);
+      } else {
+        // Snap optimistic desktop seek sliders back to the current position.
+        self->EmitSeeked(self->CurrentPositionUs());
+      }
       g_dbus_method_invocation_return_value(invocation, nullptr);
       return;
     }
@@ -416,13 +501,19 @@ GVariant* MprisPlayer::HandleGetProperty(GDBusConnection* connection,
     if (g_strcmp0(property_name, "LoopStatus") == 0) return g_variant_new_string(self->loop_status_.c_str());
     if (g_strcmp0(property_name, "Rate") == 0) return g_variant_new_double(self->rate_);
     if (g_strcmp0(property_name, "Shuffle") == 0) return g_variant_new_boolean(self->shuffle_);
-    if (g_strcmp0(property_name, "Position") == 0) return g_variant_new_int64(self->position_us_);
+    if (g_strcmp0(property_name, "Position") == 0) return g_variant_new_int64(self->CurrentPositionUs());
     if (g_strcmp0(property_name, "Metadata") == 0) {
       return self->metadata_ ? g_variant_ref(self->metadata_) : g_variant_new_array(G_VARIANT_TYPE("{sv}"), nullptr, 0);
     }
     if (g_strcmp0(property_name, "Volume") == 0) return g_variant_new_double(1.0);
-    if (g_strcmp0(property_name, "MinimumRate") == 0) return g_variant_new_double(1.0);
-    if (g_strcmp0(property_name, "MaximumRate") == 0) return g_variant_new_double(1.0);
+    // Rate mirrors the player's positive speed, so the range must contain it
+    // (MPRIS requires MinimumRate <= Rate <= MaximumRate).
+    if (g_strcmp0(property_name, "MinimumRate") == 0) {
+      return g_variant_new_double(std::min(0.1, self->rate_));
+    }
+    if (g_strcmp0(property_name, "MaximumRate") == 0) {
+      return g_variant_new_double(std::max(16.0, self->rate_));
+    }
     if (g_strcmp0(property_name, "CanControl") == 0) return g_variant_new_boolean(self->can_control_);
     if (g_strcmp0(property_name, "CanPlay") == 0) return g_variant_new_boolean(self->can_play_);
     if (g_strcmp0(property_name, "CanPause") == 0) return g_variant_new_boolean(self->can_pause_);
@@ -446,10 +537,49 @@ gboolean MprisPlayer::HandleSetProperty(GDBusConnection* connection,
 
   if (g_strcmp0(interface_name, "org.mpris.MediaPlayer2.Player") == 0) {
     if (g_strcmp0(property_name, "LoopStatus") == 0) {
-      if (self->action_callback_) self->action_callback_("repeat", -1);
+      if (!self->can_repeat_) {
+        GVariantBuilder builder;
+        g_variant_builder_init(&builder, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&builder, "{sv}", "LoopStatus",
+                              g_variant_new_string(self->loop_status_.c_str()));
+        self->EmitPropertiesChanged("org.mpris.MediaPlayer2.Player", &builder);
+        return TRUE;
+      }
+      if (value && g_variant_is_of_type(value, G_VARIANT_TYPE_STRING)) {
+        const std::string requested = g_variant_get_string(value, nullptr);
+        if ((requested == "None" || requested == "Track" || requested == "Playlist") &&
+            requested != self->loop_status_) {
+          self->loop_status_ = requested;
+          GVariantBuilder builder;
+          g_variant_builder_init(&builder, G_VARIANT_TYPE("a{sv}"));
+          g_variant_builder_add(&builder, "{sv}", "LoopStatus",
+                                g_variant_new_string(self->loop_status_.c_str()));
+          self->EmitPropertiesChanged("org.mpris.MediaPlayer2.Player", &builder);
+          if (self->action_callback_) self->action_callback_("repeat", -1);
+        }
+      }
       return TRUE;
     } else if (g_strcmp0(property_name, "Shuffle") == 0) {
-      if (self->action_callback_) self->action_callback_("shuffle", -1);
+      if (!self->can_shuffle_) {
+        GVariantBuilder builder;
+        g_variant_builder_init(&builder, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&builder, "{sv}", "Shuffle",
+                              g_variant_new_boolean(self->shuffle_));
+        self->EmitPropertiesChanged("org.mpris.MediaPlayer2.Player", &builder);
+        return TRUE;
+      }
+      if (value && g_variant_is_of_type(value, G_VARIANT_TYPE_BOOLEAN)) {
+        const bool requested = g_variant_get_boolean(value) != FALSE;
+        if (requested != self->shuffle_) {
+          self->shuffle_ = requested;
+          GVariantBuilder builder;
+          g_variant_builder_init(&builder, G_VARIANT_TYPE("a{sv}"));
+          g_variant_builder_add(&builder, "{sv}", "Shuffle",
+                                g_variant_new_boolean(self->shuffle_));
+          self->EmitPropertiesChanged("org.mpris.MediaPlayer2.Player", &builder);
+          if (self->action_callback_) self->action_callback_("shuffle", -1);
+        }
+      }
       return TRUE;
     }
   }

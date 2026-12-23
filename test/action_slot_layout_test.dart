@@ -82,6 +82,17 @@ void main() {
       expect(layout.compactActionIndices, [0, 1, 2]);
     });
 
+    test('symmetrical preset without custom actions starts compact at 0', () {
+      final layout = ActionSlotLayout.symmetrical();
+
+      expect(layout.slots, [
+        MediaAction.skipToPrevious,
+        MediaAction.play,
+        MediaAction.skipToNext,
+      ]);
+      expect(layout.compactActionIndices, [0, 1, 2]);
+    });
+
     test('fromMap and toMap correctly convert slot lists', () {
       final map = {
         0: custom1,
@@ -119,6 +130,8 @@ void main() {
 
     test('FlutterMediaSession.setActionLayout calls platform instance',
         () async {
+      final previous = FlutterMediaSessionPlatform.instance;
+      addTearDown(() => FlutterMediaSessionPlatform.instance = previous);
       final mock = MockPlatform();
       FlutterMediaSessionPlatform.instance = mock;
 

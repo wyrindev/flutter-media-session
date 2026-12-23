@@ -207,8 +207,14 @@ class FlutterMediaSessionPlugin: FlutterPlugin, MethodCallHandler, ActivityAware
                 result.success(null)
             }
             "setPauseWhenDucked" -> {
-                pauseWhenDucked = call.arguments as? Boolean ?: false
-                FlutterMediaSessionService.instance?.onPauseWhenDuckedChanged()
+                val enabled = call.arguments as? Boolean ?: false
+                if (pauseWhenDucked != enabled) {
+                    pauseWhenDucked = enabled
+                    FlutterMediaSessionService.instance?.onPauseWhenDuckedChanged()
+                }
+                result.success(null)
+            }
+            "setAppId", "setWindowsAppUserModelId" -> {
                 result.success(null)
             }
             "setMediaLibraryEnabled" -> {

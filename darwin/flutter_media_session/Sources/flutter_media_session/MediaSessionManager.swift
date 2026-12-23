@@ -59,6 +59,10 @@ class MediaSessionManager: NSObject {
         configureAudioSession()
         #endif
 
+        // Registering twice would duplicate every command target (and the route
+        // change observer), so activating an already active session is a no-op.
+        guard commandTargets.isEmpty else { return }
+
         let center = MPRemoteCommandCenter.shared()
 
         registerCommand(center.playCommand, action: "play")
@@ -126,10 +130,14 @@ class MediaSessionManager: NSObject {
         #endif
     }
 
-    func setSkipIntervals(forwardSeconds: Int, backwardSeconds: Int) {
+    static func applySkipIntervals(forwardSeconds: Int, backwardSeconds: Int) {
         let center = MPRemoteCommandCenter.shared()
         center.skipForwardCommand.preferredIntervals = [NSNumber(value: forwardSeconds)]
         center.skipBackwardCommand.preferredIntervals = [NSNumber(value: backwardSeconds)]
+    }
+
+    func setSkipIntervals(forwardSeconds: Int, backwardSeconds: Int) {
+        Self.applySkipIntervals(forwardSeconds: forwardSeconds, backwardSeconds: backwardSeconds)
     }
 
     // MARK: - Metadata
@@ -149,6 +157,8 @@ class MediaSessionManager: NSObject {
 
             if let durationMs = durationMs, durationMs > 0 {
                 info[MPMediaItemPropertyPlaybackDuration] = Double(durationMs) / 1000.0
+            } else {
+                info.removeValue(forKey: MPMediaItemPropertyPlaybackDuration)
             }
 
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
